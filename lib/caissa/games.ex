@@ -1,0 +1,84 @@
+defmodule Caissa.Games do
+  @moduledoc """
+  Registry of available board game implementations in Caissa.
+
+  Provides safe lookup from string identifiers to game modules without
+  converting untrusted input to atoms.
+  """
+
+  @games [
+    Caissa.Games.TicTacToe
+  ]
+
+  @doc """
+  Returns all registered game modules.
+  """
+  @spec list_games() :: [module()]
+  def list_games, do: @games
+
+  @doc """
+  Returns metadata maps for all registered games.
+  """
+  @spec list_game_metadata() :: [map()]
+  def list_game_metadata do
+    Enum.map(@games, &metadata/1)
+  end
+
+  @doc """
+  Returns the default game module.
+  """
+  @spec default_game() :: module()
+  def default_game, do: Caissa.Games.TicTacToe
+
+  @doc """
+  Resolves a game string ID (e.g., `"tic_tac_toe"`) to its module.
+  """
+  @spec fetch_module(String.t()) :: {:ok, module()} | {:error, :unknown_game}
+  def fetch_module(game_id) when is_binary(game_id) do
+    case Enum.find(@games, fn mod -> metadata(mod).id == game_id end) do
+      nil -> {:error, :unknown_game}
+      mod -> {:ok, mod}
+    end
+  end
+
+  def fetch_module(_), do: {:error, :unknown_game}
+
+  @doc """
+  Returns metadata for a given game module.
+  """
+  @spec metadata(module()) :: map()
+  def metadata(mod) when is_atom(mod) do
+    if function_exported?(mod, :metadata, 0) do
+      mod.metadata()
+    else
+      name = mod |> Module.split() |> List.last()
+
+      %{
+        id: Macro.underscore(name),
+        name: name,
+        description: ""
+      }
+    end
+  end
+
+  @doc """
+  Checks whether a given player count is valid for the game module.
+  """
+  @spec valid_player_count?(module(), non_neg_integer()) :: boolean()
+  def valid_player_count?(mod, count) when is_atom(mod) and is_integer(count) do
+    count in mod.valid_players_count()
+  end
+
+  @doc """
+  Returns the minimum and maximum player counts for a game module.
+  """
+  @spec player_bounds(module()) :: {pos_integer(), pos_integer()}
+  def player_bounds(mod) when is_atom(mod) do
+    counts = mod.valid_players_count()
+
+    case counts do
+      %Range{first: first, last: last} -> {first, last}
+      list when is_list(list) -> {Enum.min(list), Enum.max(list)}
+    end
+  end
+end
