@@ -38,6 +38,11 @@ defmodule CaissaWeb.Api.RoomController do
         room: RoomSerializer.serialize_room(snapshot)
       })
     else
+      {:error, :max_rooms_reached} ->
+        conn
+        |> put_status(:too_many_requests)
+        |> json(%{error: "max_rooms_reached"})
+
       {:error, :unknown_game} ->
         conn
         |> put_status(:unprocessable_entity)

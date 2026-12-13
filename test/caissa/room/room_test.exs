@@ -127,6 +127,49 @@ defmodule Caissa.Room.RoomTest do
       assert :error = RoomRegistry.lookup(room_id)
       assert {:error, :room_not_found} = Manager.get_room_state(room_id)
     end
+
+    test "reclaims empty rooms faster using empty_timeout_ms" do
+      room_id = unique_room_id("EMPTY")
+      assert :ok = Manager.subscribe_room(room_id)
+
+      assert {:ok, ^room_id} =
+               Manager.create_room(
+                 room_id: room_id,
+                 idle_timeout_ms: 60_000,
+                 empty_timeout_ms: 60
+               )
+
+      assert {:ok, pid} = RoomRegistry.lookup(room_id)
+      ref = Process.monitor(pid)
+
+      assert_receive {:room_closed, ^room_id}, 1_000
+      assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 1_000
+    end
+
+    test "enforces max_rooms limit to prevent resource exhaustion" do
+      original_max = Application.get_env(:caissa, :max_rooms)
+      on_exit(fn -> Application.put_env(:caissa, :max_rooms, original_max) end)
+
+      current = Caissa.Room.Supervisor.count_rooms()
+      Application.put_env(:caissa, :max_rooms, current + 1)
+
+      room_id = unique_room_id("CAP1")
+      cleanup_room(room_id)
+      assert {:ok, ^room_id} = Manager.create_room(room_id: room_id)
+
+      assert {:error, :max_rooms_reached} =
+               Manager.create_room(room_id: unique_room_id("CAP2"))
+    end
+
+    test "rejects reset_room while game is still ongoing" do
+      room_id = unique_room_id("NORESET")
+      cleanup_room(room_id)
+
+      {:ok, ^room_id} = Manager.create_room(room_id: room_id, creator: %{id: "p1", name: "A"})
+      {:ok, _} = Manager.join_room(room_id, %{id: "p2", name: "B"})
+
+      assert {:error, :game_not_finished} = Manager.reset_room(room_id)
+    end
   end
 
   describe "concurrent multi-room isolation" do

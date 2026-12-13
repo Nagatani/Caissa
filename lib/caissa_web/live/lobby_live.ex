@@ -53,6 +53,14 @@ defmodule CaissaWeb.LobbyLive do
       {:ok, room_id} ->
         {:noreply, push_navigate(socket, to: ~p"/rooms/#{room_id}?#{%{name: player_name}}")}
 
+      {:error, :max_rooms_reached} ->
+        {:noreply,
+         put_flash(
+           socket,
+           :error,
+           "現在ルーム数が上限に達しています。しばらく待ってから再度お試しください。"
+         )}
+
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, "ルームの作成に失敗しました: #{inspect(reason)}")}
     end

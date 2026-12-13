@@ -13,6 +13,15 @@ defmodule Caissa.Room.Manager do
 
   @pubsub Caissa.PubSub
   @id_alphabet ~c"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+  @default_max_rooms 500
+
+  @doc """
+  Returns the configured maximum number of concurrent rooms.
+  """
+  @spec max_rooms() :: pos_integer() | :infinity
+  def max_rooms do
+    Application.get_env(:caissa, :max_rooms) || @default_max_rooms
+  end
 
   @doc """
   Creates a new game room process under `Caissa.Room.Supervisor`.
@@ -23,10 +32,12 @@ defmodule Caissa.Room.Manager do
     * `:game_id` - String game identifier resolved via `Caissa.Games.fetch_module/1`
     * `:creator` - Optional `%{id: id, name: name}` map to join immediately as Player 1
     * `:idle_timeout_ms` - Idle timeout in milliseconds (defaults to 30 minutes)
+    * `:empty_timeout_ms` - Timeout for rooms with 0 players (defaults to 5 minutes)
   """
   @spec create_room(keyword()) :: {:ok, String.t()} | {:error, term()}
   def create_room(opts \\ []) do
-    with {:ok, game_module} <- resolve_game_module(opts) do
+    with :ok <- check_room_capacity(),
+         {:ok, game_module} <- resolve_game_module(opts) do
       room_id = Keyword.get_lazy(opts, :room_id, &generate_room_id/0)
 
       initial_players =
@@ -41,11 +52,8 @@ defmodule Caissa.Room.Manager do
           game_module: game_module,
           initial_players: initial_players
         ] ++
-          if Keyword.has_key?(opts, :idle_timeout_ms) do
-            [idle_timeout_ms: Keyword.fetch!(opts, :idle_timeout_ms)]
-          else
-            []
-          end
+          maybe_opt(opts, :idle_timeout_ms) ++
+          maybe_opt(opts, :empty_timeout_ms)
 
       case RoomSupervisor.start_room(server_opts) do
         {:ok, _pid} -> {:ok, room_id}
@@ -153,6 +161,28 @@ defmodule Caissa.Room.Manager do
   end
 
   # Private helpers
+
+  defp check_room_capacity do
+    case max_rooms() do
+      :infinity ->
+        :ok
+
+      limit when is_integer(limit) and limit >= 0 ->
+        if RoomSupervisor.count_rooms() >= limit do
+          {:error, :max_rooms_reached}
+        else
+          :ok
+        end
+    end
+  end
+
+  defp maybe_opt(opts, key) do
+    if Keyword.has_key?(opts, key) do
+      [{key, Keyword.fetch!(opts, key)}]
+    else
+      []
+    end
+  end
 
   defp resolve_game_module(opts) do
     cond do

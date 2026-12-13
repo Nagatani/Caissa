@@ -12,6 +12,7 @@ defmodule Caissa.Room.Server do
   alias Caissa.Room.Registry, as: RoomRegistry
 
   @default_idle_timeout_ms :timer.minutes(30)
+  @default_empty_timeout_ms :timer.minutes(5)
   @pubsub Caissa.PubSub
 
   defstruct [
@@ -20,6 +21,7 @@ defmodule Caissa.Room.Server do
     :game_state,
     :created_at,
     :idle_timeout_ms,
+    :empty_timeout_ms,
     :timeout_ref,
     players: [],
     status: :waiting,
@@ -96,6 +98,14 @@ defmodule Caissa.Room.Server do
     room_id = Keyword.fetch!(opts, :room_id)
     game_module = Keyword.get(opts, :game_module, Games.default_game())
     idle_timeout_ms = Keyword.get(opts, :idle_timeout_ms, @default_idle_timeout_ms)
+
+    empty_timeout_ms =
+      Keyword.get(
+        opts,
+        :empty_timeout_ms,
+        min_timeout(idle_timeout_ms, @default_empty_timeout_ms)
+      )
+
     initial_players = Keyword.get(opts, :initial_players, [])
 
     state = %__MODULE__{
@@ -106,7 +116,8 @@ defmodule Caissa.Room.Server do
       status: :waiting,
       game_result: nil,
       created_at: DateTime.utc_now(),
-      idle_timeout_ms: idle_timeout_ms
+      idle_timeout_ms: idle_timeout_ms,
+      empty_timeout_ms: empty_timeout_ms
     }
 
     state =
@@ -185,7 +196,7 @@ defmodule Caissa.Room.Server do
   end
 
   @impl true
-  def handle_call(:reset, _from, state) do
+  def handle_call(:reset, _from, %{status: :finished} = state) do
     state = reset_idle_timeout(state)
 
     if Games.valid_player_count?(state.game_module, length(state.players)) do
@@ -207,6 +218,11 @@ defmodule Caissa.Room.Server do
     else
       {:reply, {:error, :not_enough_players}, state}
     end
+  end
+
+  @impl true
+  def handle_call(:reset, _from, state) do
+    {:reply, {:error, :game_not_finished}, state}
   end
 
   @impl true
@@ -315,12 +331,26 @@ defmodule Caissa.Room.Server do
     }
   end
 
-  defp schedule_idle_timeout(%{idle_timeout_ms: :infinity} = state), do: state
+  defp schedule_idle_timeout(state) do
+    timeout_ms =
+      if state.players == [] do
+        state.empty_timeout_ms
+      else
+        state.idle_timeout_ms
+      end
 
-  defp schedule_idle_timeout(%{idle_timeout_ms: ms} = state) when is_integer(ms) and ms > 0 do
-    ref = Process.send_after(self(), :idle_timeout, ms)
-    %{state | timeout_ref: ref}
+    case timeout_ms do
+      :infinity ->
+        state
+
+      ms when is_integer(ms) and ms > 0 ->
+        ref = Process.send_after(self(), :idle_timeout, ms)
+        %{state | timeout_ref: ref}
+    end
   end
+
+  defp min_timeout(:infinity, _default), do: :infinity
+  defp min_timeout(ms, default) when is_integer(ms), do: min(ms, default)
 
   defp reset_idle_timeout(%{timeout_ref: ref} = state) when is_reference(ref) do
     Process.cancel_timer(ref)
