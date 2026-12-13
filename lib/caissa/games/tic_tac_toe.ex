@@ -117,6 +117,45 @@ defmodule Caissa.Games.TicTacToe do
   def check_status(%{move_count: count}) when count >= 9, do: :draw
   def check_status(_state), do: :ongoing
 
+  @impl true
+  def serialize_state(state) do
+    board_list =
+      Enum.map(0..8, fn pos ->
+        case Map.get(state.board, pos) do
+          nil -> nil
+          mark -> Atom.to_string(mark)
+        end
+      end)
+
+    marks_by_player =
+      Map.new(state.marks_by_player, fn {player_id, mark} ->
+        {player_id, Atom.to_string(mark)}
+      end)
+
+    %{
+      board: board_list,
+      players: %{
+        x: state.players.x,
+        o: state.players.o
+      },
+      marks_by_player: marks_by_player,
+      current_turn: state.current_turn,
+      current_mark: Atom.to_string(state.current_mark),
+      move_count: state.move_count,
+      last_move: state.last_move,
+      winning_line: state.winning_line,
+      winner: state.winner
+    }
+  end
+
+  @impl true
+  def parse_action(%{"type" => "place", "position" => pos}) when is_integer(pos),
+    do: {:ok, {:place, pos}}
+
+  def parse_action(%{"position" => pos}) when is_integer(pos), do: {:ok, {:place, pos}}
+  def parse_action(%{"pos" => pos}) when is_integer(pos), do: {:ok, {:place, pos}}
+  def parse_action(_), do: {:error, :invalid_action}
+
   # Private helpers
 
   defp extract_player_ids(players) when is_list(players) do

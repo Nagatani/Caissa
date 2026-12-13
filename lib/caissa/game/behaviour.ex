@@ -46,5 +46,17 @@ defmodule Caissa.Game.Behaviour do
               description: String.t()
             }
 
-  @optional_callbacks [metadata: 0]
+  @doc """
+  Optional callback to convert internal game state into a JSON-encodable map
+  for external APIs and WebSocket channels.
+  """
+  @callback serialize_state(game_state()) :: map()
+
+  @doc """
+  Optional callback to parse a JSON-decoded action payload (string-keyed map)
+  from external clients into an internal game action term.
+  """
+  @callback parse_action(payload :: map()) :: {:ok, action()} | {:error, atom() | String.t()}
+
+  @optional_callbacks [metadata: 0, serialize_state: 1, parse_action: 1]
 end
