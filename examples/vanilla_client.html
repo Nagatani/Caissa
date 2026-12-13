@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Caissa — Vanilla HTML/JS Client Example</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: #1e293b;
+        --panel-alt: #0b1220;
+        --border: #334155;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --accent: #6366f1;
+        --accent-hover: #818cf8;
+        --x-color: #818cf8;
+        --o-color: #fb7185;
+        --win-bg: rgba(16, 185, 129, 0.22);
+        --win-border: #10b981;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        padding: 24px 16px 48px;
+      }
+
+      .container {
+        max-width: 960px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 16px 20px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+      }
+
+      .brand h1 {
+        margin: 0;
+        font-size: 1.2rem;
+        letter-spacing: -0.01em;
+      }
+
+      .brand p {
+        margin: 2px 0 0;
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+
+      .conn-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      input,
+      select,
+      button {
+        font: inherit;
+        border-radius: 10px;
+      }
+
+      input,
+      select {
+        background: var(--panel-alt);
+        border: 1px solid var(--border);
+        color: var(--text);
+        padding: 8px 12px;
+        font-size: 0.875rem;
+      }
+
+      button {
+        border: none;
+        padding: 9px 14px;
+        font-size: 0.875rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.15s, transform 0.1s, opacity 0.15s;
+      }
+
+      button:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+
+      .btn-primary {
+        background: var(--accent);
+        color: #fff;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: var(--accent-hover);
+      }
+
+      .btn-secondary {
+        background: #334155;
+        color: var(--text);
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: #475569;
+      }
+
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        background: rgba(148, 163, 184, 0.15);
+        color: var(--muted);
+      }
+
+      .status-pill.connected {
+        background: rgba(16, 185, 129, 0.18);
+        color: #6ee7b7;
+      }
+
+      .status-pill.error {
+        background: rgba(244, 63, 94, 0.18);
+        color: #fda4af;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 20px;
+      }
+
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 20px;
+      }
+
+      .card h2 {
+        margin: 0 0 14px;
+        font-size: 1rem;
+      }
+
+      .form-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .form-stack label {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+
+      .room-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .room-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--panel-alt);
+        border: 1px solid var(--border);
+      }
+
+      .room-meta {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 0.82rem;
+      }
+
+      .room-id {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-weight: 700;
+        font-size: 0.92rem;
+        color: var(--text);
+      }
+
+      .muted {
+        color: var(--muted);
+      }
+
+      .banner {
+        padding: 12px 16px;
+        border-radius: 12px;
+        text-align: center;
+        font-weight: 600;
+        font-size: 0.92rem;
+        background: var(--panel-alt);
+        border: 1px solid var(--border);
+        margin-bottom: 16px;
+      }
+
+      .banner.my-turn {
+        background: rgba(99, 102, 241, 0.2);
+        border-color: rgba(99, 102, 241, 0.55);
+        color: #c7d2fe;
+      }
+
+      .banner.win {
+        background: var(--win-bg);
+        border-color: var(--win-border);
+        color: #a7f3d0;
+      }
+
+      .board {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        max-width: 320px;
+        margin: 0 auto 16px;
+        padding: 14px;
+        border-radius: 16px;
+        background: var(--panel-alt);
+        border: 1px solid var(--border);
+      }
+
+      .cell {
+        aspect-ratio: 1 / 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 2.8rem;
+        font-weight: 800;
+        border-radius: 12px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        color: var(--text);
+      }
+
+      .cell:hover:not(:disabled) {
+        border-color: var(--accent);
+        background: rgba(99, 102, 241, 0.14);
+      }
+
+      .cell.x {
+        color: var(--x-color);
+      }
+
+      .cell.o {
+        color: var(--o-color);
+      }
+
+      .cell.winning {
+        background: var(--win-bg);
+        border: 2px solid var(--win-border);
+      }
+
+      .players-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .player-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--panel-alt);
+        border: 1px solid var(--border);
+        font-size: 0.88rem;
+      }
+
+      .player-row.active-turn {
+        border-color: var(--accent);
+      }
+
+      .error-toast {
+        padding: 10px 14px;
+        border-radius: 10px;
+        background: rgba(244, 63, 94, 0.18);
+        border: 1px solid rgba(244, 63, 94, 0.45);
+        color: #fecdd3;
+        font-size: 0.85rem;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      .room-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <div class="brand">
+          <h1>Caissa — Vanilla HTML/JS Client</h1>
+          <p>Phoenix Channels (WebSocket v2) + REST JSON API で外部フロントエンドから対戦</p>
+        </div>
+        <div class="conn-bar">
+          <input id="server-url" type="text" value="http://localhost:4000" size="24" />
+          <button id="connect-btn" class="btn-primary" type="button">接続</button>
+          <span id="conn-status" class="status-pill">未接続</span>
+        </div>
+      </header>
+
+      <div id="error-box" class="error-toast hidden"></div>
+
+      <!-- Lobby View -->
+      <section id="lobby-view" class="grid">
+        <div class="card">
+          <h2>新規ルームを作成</h2>
+          <form id="create-room-form" class="form-stack">
+            <label>
+              プレイヤー名（空欄なら自動生成）
+              <input id="player-name" type="text" placeholder="例: ExternalPlayer" maxlength="24" />
+            </label>
+            <label>
+              ゲーム種別
+              <select id="game-select">
+                <option value="tic_tac_toe">Tic-Tac-Toe (三目並べ)</option>
+              </select>
+            </label>
+            <button id="create-room-btn" class="btn-primary" type="submit" disabled>
+              ルームを作成して入室
+            </button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>稼働中のルーム（リアルタイム同期）</h2>
+          <div id="rooms-list" class="room-list">
+            <div class="muted">サーバーに接続するとルーム一覧が表示されます。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Room View -->
+      <section id="room-view" class="hidden">
+        <div class="card">
+          <div class="room-header">
+            <div>
+              <span class="room-id" id="room-title">#------</span>
+              <span id="role-badge" class="status-pill"></span>
+            </div>
+            <button id="leave-room-btn" class="btn-secondary" type="button">ロビーへ戻る</button>
+          </div>
+
+          <div class="grid">
+            <div>
+              <div id="turn-banner" class="banner">接続中…</div>
+              <div id="board" class="board"></div>
+              <div style="text-align: center">
+                <button id="reset-btn" class="btn-primary hidden" type="button">
+                  もう一度対戦する（リセット）
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <h2>参加プレイヤー</h2>
+              <div id="players-list" class="players-list"></div>
+              <p class="muted" style="font-size: 0.78rem; margin-top: 14px">
+                ヒント: この HTML を別タブで開いて同じルームへ参加するか、Caissa 本体の LiveView
+                画面（<span id="liveview-room-link"></span>）と同じルームでクロス対戦できます。
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      /**
+       * Minimal Phoenix Channels v2 client over native browser WebSocket (zero dependencies).
+       * Wire format: [join_ref, ref, topic, event, payload]
+       */
+      class MiniPhoenixSocket {
+        constructor(wsUrl) {
+          this.wsUrl = wsUrl;
+          this.ws = null;
+          this.refCounter = 0;
+          this.pendingReplies = new Map();
+          this.channels = new Map();
+          this.heartbeatTimer = null;
+          this.onOpen = () => {};
+          this.onClose = () => {};
+          this.onError = () => {};
+        }
+
+        connect() {
+          this.disconnect();
+          this.ws = new WebSocket(this.wsUrl);
+
+          this.ws.addEventListener("open", () => {
+            this.heartbeatTimer = setInterval(() => {
+              this.sendRaw([null, this.nextRef(), "phoenix", "heartbeat", {}]);
+            }, 30000);
+            this.onOpen();
+          });
+
+          this.ws.addEventListener("close", () => {
+            this.cleanupTimers();
+            this.onClose();
+          });
+
+          this.ws.addEventListener("error", (err) => {
+            this.onError(err);
+          });
+
+          this.ws.addEventListener("message", (event) => {
+            const [joinRef, ref, topic, eventName, payload] = JSON.parse(event.data);
+
+            if (eventName === "phx_reply" && ref && this.pendingReplies.has(ref)) {
+              const { resolve, reject } = this.pendingReplies.get(ref);
+              this.pendingReplies.delete(ref);
+              if (payload.status === "ok") {
+                resolve(payload.response);
+              } else {
+                reject(payload.response);
+              }
+              return;
+            }
+
+            const handlers = this.channels.get(topic);
+            if (handlers && handlers.has(eventName)) {
+              handlers.get(eventName)(payload);
+            }
+          });
+        }
+
+        disconnect() {
+          this.cleanupTimers();
+          if (this.ws) {
+            this.ws.close();
+            this.ws = null;
+          }
+          this.channels.clear();
+          this.pendingReplies.clear();
+        }
+
+        cleanupTimers() {
+          if (this.heartbeatTimer) {
+            clearInterval(this.heartbeatTimer);
+            this.heartbeatTimer = null;
+          }
+        }
+
+        nextRef() {
+          this.refCounter += 1;
+          return String(this.refCounter);
+        }
+
+        sendRaw(frame) {
+          if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+            this.ws.send(JSON.stringify(frame));
+          }
+        }
+
+        on(topic, eventName, callback) {
+          if (!this.channels.has(topic)) {
+            this.channels.set(topic, new Map());
+          }
+          this.channels.get(topic).set(eventName, callback);
+        }
+
+        join(topic, payload = {}) {
+          const ref = this.nextRef();
+          return new Promise((resolve, reject) => {
+            this.pendingReplies.set(ref, { resolve, reject });
+            this.sendRaw([ref, ref, topic, "phx_join", payload]);
+          });
+        }
+
+        leave(topic) {
+          const ref = this.nextRef();
+          this.channels.delete(topic);
+          this.sendRaw([null, ref, topic, "phx_leave", {}]);
+        }
+
+        push(topic, eventName, payload = {}) {
+          const ref = this.nextRef();
+          return new Promise((resolve, reject) => {
+            this.pendingReplies.set(ref, { resolve, reject });
+            this.sendRaw([null, ref, topic, eventName, payload]);
+          });
+        }
+      }
+
+      // Application State
+      const state = {
+        baseUrl: "http://localhost:4000",
+        socket: null,
+        rooms: new Map(),
+        currentRoomTopic: null,
+        currentRoom: null,
+        playerId: null,
+        roleMode: null,
+      };
+
+      // DOM Elements
+      const elServerUrl = document.getElementById("server-url");
+      const elConnectBtn = document.getElementById("connect-btn");
+      const elConnStatus = document.getElementById("conn-status");
+      const elErrorBox = document.getElementById("error-box");
+      const elLobbyView = document.getElementById("lobby-view");
+      const elRoomView = document.getElementById("room-view");
+      const elPlayerName = document.getElementById("player-name");
+      const elGameSelect = document.getElementById("game-select");
+      const elCreateForm = document.getElementById("create-room-form");
+      const elCreateBtn = document.getElementById("create-room-btn");
+      const elRoomsList = document.getElementById("rooms-list");
+      const elRoomTitle = document.getElementById("room-title");
+      const elRoleBadge = document.getElementById("role-badge");
+      const elLeaveRoomBtn = document.getElementById("leave-room-btn");
+      const elTurnBanner = document.getElementById("turn-banner");
+      const elBoard = document.getElementById("board");
+      const elResetBtn = document.getElementById("reset-btn");
+      const elPlayersList = document.getElementById("players-list");
+      const elLiveViewLink = document.getElementById("liveview-room-link");
+
+      function showError(msg) {
+        elErrorBox.textContent = msg;
+        elErrorBox.classList.remove("hidden");
+        setTimeout(() => elErrorBox.classList.add("hidden"), 4000);
+      }
+
+      function setConnStatus(text, cls = "") {
+        elConnStatus.textContent = text;
+        elConnStatus.className = `status-pill ${cls}`;
+      }
+
+      function toWsUrl(httpUrl) {
+        const cleaned = httpUrl.replace(/\/+$/, "");
+        const wsBase = cleaned.replace(/^http/, "ws");
+        return `${wsBase}/socket/websocket?vsn=2.0.0`;
+      }
+
+      function connectToBackend() {
+        state.baseUrl = elServerUrl.value.trim().replace(/\/+$/, "");
+        const wsUrl = toWsUrl(state.baseUrl);
+        setConnStatus("接続中…");
+
+        const sock = new MiniPhoenixSocket(wsUrl);
+        state.socket = sock;
+
+        sock.onOpen = async () => {
+          setConnStatus("接続済み", "connected");
+          elCreateBtn.disabled = false;
+
+          sock.on("lobby", "room_updated", ({ room }) => {
+            state.rooms.set(room.room_id, room);
+            renderRoomsList();
+          });
+
+          sock.on("lobby", "room_closed", ({ room_id }) => {
+            state.rooms.delete(room_id);
+            renderRoomsList();
+          });
+
+          try {
+            const { games, rooms } = await sock.join("lobby", {});
+            renderGameOptions(games);
+            state.rooms.clear();
+            rooms.forEach((r) => state.rooms.set(r.room_id, r));
+            renderRoomsList();
+          } catch (err) {
+            showError("ロビーへの接続に失敗しました: " + JSON.stringify(err));
+          }
+        };
+
+        sock.onClose = () => {
+          setConnStatus("切断", "error");
+          elCreateBtn.disabled = true;
+        };
+
+        sock.onError = () => {
+          setConnStatus("接続エラー", "error");
+          showError(`WebSocket (${wsUrl}) に接続できません。Caissa サーバーが起動しているか確認してください。`);
+        };
+
+        sock.connect();
+      }
+
+      function renderGameOptions(games) {
+        elGameSelect.innerHTML = "";
+        games.forEach((g) => {
+          const opt = document.createElement("option");
+          opt.value = g.id;
+          opt.textContent = g.name;
+          elGameSelect.appendChild(opt);
+        });
+      }
+
+      function renderRoomsList() {
+        const rooms = Array.from(state.rooms.values()).sort(
+          (a, b) => new Date(b.created_at) - new Date(a.created_at)
+        );
+
+        if (rooms.length === 0) {
+          elRoomsList.innerHTML = `<div class="muted">稼働中のルームはありません。左のフォームから作成してください。</div>`;
+          return;
+        }
+
+        elRoomsList.innerHTML = "";
+        rooms.forEach((room) => {
+          const item = document.createElement("div");
+          item.className = "room-item";
+
+          const statusMap = { waiting: "待機中", playing: "対戦中", finished: "終了" };
+          const playersText =
+            room.players.length > 0
+              ? room.players.map((p) => p.name).join(" vs ")
+              : "プレイヤー待機中";
+
+          const meta = document.createElement("div");
+          meta.className = "room-meta";
+          meta.innerHTML = `
+            <div><span class="room-id">#${room.room_id}</span> · ${statusMap[room.status] || room.status}</div>
+            <div class="muted">${room.game_name} (${room.players.length}/${room.max_players}) — ${playersText}</div>
+          `;
+
+          const btn = document.createElement("button");
+          btn.className = room.status === "waiting" ? "btn-primary" : "btn-secondary";
+          btn.textContent = room.status === "waiting" ? "参加する" : "観戦する";
+          btn.addEventListener("click", () => enterRoom(room.room_id));
+
+          item.appendChild(meta);
+          item.appendChild(btn);
+          elRoomsList.appendChild(item);
+        });
+      }
+
+      async function enterRoom(roomId) {
+        if (!state.socket) return;
+        const topic = `room:${roomId}`;
+
+        state.socket.on(topic, "room_updated", ({ room }) => {
+          state.currentRoom = room;
+          renderRoom();
+        });
+
+        state.socket.on(topic, "room_closed", () => {
+          showError(`ルーム #${roomId} は終了しました。`);
+          leaveRoom();
+        });
+
+        try {
+          const res = await state.socket.join(topic, {
+            name: elPlayerName.value.trim(),
+          });
+          state.currentRoomTopic = topic;
+          state.playerId = res.player_id;
+          state.roleMode = res.role_mode;
+          state.currentRoom = res.room;
+
+          elLobbyView.classList.add("hidden");
+          elRoomView.classList.remove("hidden");
+          renderRoom();
+        } catch (err) {
+          showError("入室に失敗しました: " + (err.reason || JSON.stringify(err)));
+        }
+      }
+
+      function leaveRoom() {
+        if (state.socket && state.currentRoomTopic) {
+          state.socket.leave(state.currentRoomTopic);
+        }
+        state.currentRoomTopic = null;
+        state.currentRoom = null;
+        state.playerId = null;
+        state.roleMode = null;
+
+        elRoomView.classList.add("hidden");
+        elLobbyView.classList.remove("hidden");
+      }
+
+      function renderRoom() {
+        const room = state.currentRoom;
+        if (!room) return;
+
+        elRoomTitle.textContent = `#${room.room_id} — ${room.game_name}`;
+        elRoleBadge.textContent = state.roleMode === "spectator" ? "観戦モード" : "プレイヤー";
+        elLiveViewLink.textContent = `${state.baseUrl}/rooms/${room.room_id}`;
+
+        const gs = room.game_state;
+        const isMyTurn =
+          state.roleMode === "player" &&
+          room.status === "playing" &&
+          gs &&
+          gs.current_turn === state.playerId;
+
+        // Turn / Result Banner
+        elTurnBanner.className = "banner";
+        if (room.status === "waiting") {
+          elTurnBanner.textContent = "対戦相手を待っています… 別タブから参加してください";
+        } else if (room.status === "finished") {
+          elTurnBanner.classList.add("win");
+          if (room.game_result && room.game_result.type === "winner") {
+            const winner = room.players.find((p) => p.id === room.game_result.winner_id);
+            elTurnBanner.textContent =
+              room.game_result.winner_id === state.playerId
+                ? "あなたの勝利です！"
+                : `${winner ? winner.name : "プレイヤー"} さんの勝利！`;
+          } else {
+            elTurnBanner.textContent = "引き分けです！";
+          }
+        } else if (isMyTurn) {
+          elTurnBanner.classList.add("my-turn");
+          const sym = gs.current_mark === "x" ? "×" : "○";
+          elTurnBanner.textContent = `あなたの番です（${sym}）`;
+        } else {
+          const turnPlayer = room.players.find((p) => gs && p.id === gs.current_turn);
+          elTurnBanner.textContent = `${turnPlayer ? turnPlayer.name : "相手"} さんの手番です`;
+        }
+
+        // Board
+        const board = gs ? gs.board : Array(9).fill(null);
+        const winningLine = (gs && gs.winning_line) || [];
+        elBoard.innerHTML = "";
+
+        board.forEach((mark, pos) => {
+          const cell = document.createElement("button");
+          cell.type = "button";
+          cell.className = "cell";
+          if (mark === "x") {
+            cell.classList.add("x");
+            cell.textContent = "×";
+          } else if (mark === "o") {
+            cell.classList.add("o");
+            cell.textContent = "○";
+          }
+          if (winningLine.includes(pos)) {
+            cell.classList.add("winning");
+          }
+
+          const canClick = isMyTurn && mark === null;
+          cell.disabled = !canClick;
+          if (canClick) {
+            cell.addEventListener("click", () => sendPlaceAction(pos));
+          }
+
+          elBoard.appendChild(cell);
+        });
+
+        // Reset button
+        if (room.status === "finished" && state.roleMode === "player") {
+          elResetBtn.classList.remove("hidden");
+        } else {
+          elResetBtn.classList.add("hidden");
+        }
+
+        // Players list
+        elPlayersList.innerHTML = "";
+        for (let idx = 0; idx < room.max_players; idx++) {
+          const p = room.players[idx];
+          const row = document.createElement("div");
+          row.className = "player-row";
+          const isTurn = p && room.status === "playing" && gs && gs.current_turn === p.id;
+          if (isTurn) row.classList.add("active-turn");
+
+          const symbol = idx === 0 ? "×" : "○";
+          if (p) {
+            const meTag = p.id === state.playerId ? " (あなた)" : "";
+            row.innerHTML = `
+              <span><strong>${symbol}</strong> ${p.name}${meTag}</span>
+              <span class="muted">${isTurn ? "手番" : idx === 0 ? "先攻" : "後攻"}</span>
+            `;
+          } else {
+            row.innerHTML = `<span class="muted"><strong>${symbol}</strong> 参加待ち…</span>`;
+          }
+          elPlayersList.appendChild(row);
+        }
+      }
+
+      async function sendPlaceAction(pos) {
+        if (!state.socket || !state.currentRoomTopic) return;
+        try {
+          const { room } = await state.socket.push(state.currentRoomTopic, "action", {
+            type: "place",
+            position: pos,
+          });
+          state.currentRoom = room;
+          renderRoom();
+        } catch (err) {
+          showError("操作エラー: " + (err.reason || JSON.stringify(err)));
+        }
+      }
+
+      // Event Listeners
+      elConnectBtn.addEventListener("click", connectToBackend);
+      elLeaveRoomBtn.addEventListener("click", leaveRoom);
+
+      elCreateForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+          // Demonstrate REST JSON API for room creation
+          const res = await fetch(`${state.baseUrl}/api/rooms`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ game_id: elGameSelect.value }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showError("ルーム作成失敗: " + (data.error || res.statusText));
+            return;
+          }
+          await enterRoom(data.room_id);
+        } catch (err) {
+          showError("API リクエストに失敗しました: " + err.message);
+        }
+      });
+
+      elResetBtn.addEventListener("click", async () => {
+        if (!state.socket || !state.currentRoomTopic) return;
+        try {
+          const { room } = await state.socket.push(state.currentRoomTopic, "reset", {});
+          state.currentRoom = room;
+          renderRoom();
+        } catch (err) {
+          showError("リセットに失敗しました: " + (err.reason || JSON.stringify(err)));
+        }
+      });
+
+      // Auto-connect on load
+      connectToBackend();
+    </script>
+  </body>
+</html>
