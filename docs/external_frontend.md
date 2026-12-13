@@ -1,0 +1,190 @@
+# 外部フロントエンド連携ガイド（REST API & Phoenix Channels）
+
+Caissa は Phoenix LiveView UI を同梱していますが、コアエンジン（`Caissa.Room.*` / `Caissa.Game.Behaviour`）は UI から完全に独立しています。  
+**REST JSON API** と **Phoenix Channels (WebSocket)** を通じて、素の HTML/JS・React・Vue・モバイルアプリ・ゲームエンジンなど、任意の外部フロントエンドのバックエンドとして利用できます。
+
+同じ `Caissa.Room.Server` プロセスと `Phoenix.PubSub` を共有するため、**Caissa 本体の LiveView 画面のプレイヤーと、外部 HTML/JS クライアントのプレイヤーが同じルームでリアルタイム対戦**することも可能です。
+
+---
+
+## 全体構成
+
+```mermaid
+flowchart LR
+    Ext["外部フロントエンド\n(HTML/JS, React, Vue 等)"]
+    REST["REST JSON API\n(/api/games, /api/rooms)"]
+    WS["Phoenix Channels\n(ws://.../socket/websocket)"]
+    Ser["CaissaWeb.RoomSerializer"]
+    Core["Caissa.Room.Manager\n/ Room.Server / PubSub"]
+
+    Ext -->|HTTP fetch| REST
+    Ext <-->|WebSocket v2| WS
+    REST --> Ser
+    WS --> Ser
+    Ser --> Core
+```
+
+---
+
+## 1. REST JSON API リファレンス
+
+ベースパス: `/api`（`CaissaWeb.Plugs.CORS` により CORS ヘッダおよび `OPTIONS` プリフライトに対応）
+
+| メソッド | パス | 説明 | レスポンス例 |
+| --- | --- | --- | --- |
+| `GET` | `/api/games` | 登録済みゲーム一覧を取得 | `200 {"games": [...]}` |
+| `GET` | `/api/rooms` | 稼働中ルーム一覧を取得 | `200 {"rooms": [...]}` |
+| `POST` | `/api/rooms` | 新規ルームを作成 | `201 {"room_id": "A7K2M9", "room": {...}}` |
+| `GET` | `/api/rooms/:id` | 指定ルームの現在状態を取得 | `200 {"room": {...}}` / `404 {"error": "room_not_found"}` |
+
+### ルーム作成の例 (`POST /api/rooms`)
+
+```bash
+curl -X POST http://localhost:4000/api/rooms \
+  -H "Content-Type: application/json" \
+  -d '{"game_id": "tic_tac_toe"}'
+```
+
+レスポンス (`201 Created`):
+
+```json
+{
+  "room_id": "A7K2M9",
+  "room": {
+    "room_id": "A7K2M9",
+    "game_id": "tic_tac_toe",
+    "game_name": "Tic-Tac-Toe (三目並べ)",
+    "game_description": "3×3の盤面で縦・横・斜めに3つ揃えるクラシック対戦ゲーム",
+    "status": "waiting",
+    "min_players": 2,
+    "max_players": 2,
+    "players": [],
+    "game_result": null,
+    "game_state": null,
+    "created_at": "2026-12-14T02:00:00.000000Z"
+  }
+}
+```
+
+---
+
+## 2. Phoenix Channels (WebSocket) リファレンス
+
+エンドポイント: `ws://localhost:4000/socket/websocket?vsn=2.0.0`
+
+### A. ロビーチャンネル (`"lobby"`)
+
+- **Join (`phx_join`)**: ペイロード `{}`
+  - 応答: `{"games": [...], "rooms": [...]}`
+- **クライアント → サーバー**:
+  - `"create_room"`: `{"game_id": "tic_tac_toe"}`
+    - 応答: `{"room_id": "A7K2M9", "room": {...}}`
+- **サーバー → クライアント (Push)**:
+  - `"room_updated"`: `{"room": {...}}`（ルーム作成・参加・状態変化時）
+  - `"room_closed"`: `{"room_id": "A7K2M9"}`（タイムアウト等で終了時）
+
+### B. ルームチャンネル (`"room:<room_id>"`)
+
+- **Join (`phx_join`)**:
+  - ペイロード: `{"name": "Alice", "player_id": "(任意)"}`（`name` / `player_id` ともに省略可。未指定時は自動生成）
+  - 成功応答:
+    ```json
+    {
+      "player_id": "p_abc123...",
+      "role_mode": "player",
+      "room": { ... }
+    }
+    ```
+    ※ 定員到達後に参加した場合は `role_mode: "spectator"`（観戦モード）として入室します。
+  - 失敗応答: `{"reason": "room_not_found"}`
+- **クライアント → サーバー**:
+  - `"action"`: ゲーム固有のアクション JSON（三目並べの場合は `{"type": "place", "position": 4}`、`0..8`）
+    - 成功応答: `{"room": {...}}`
+    - 失敗応答: `{"reason": "not_your_turn" | "cell_already_taken" | "spectator_cannot_act" | ...}`
+  - `"reset"`: `{}`（再戦用に盤面をリセット。プレイヤーのみ実行可）
+    - 成功応答: `{"room": {...}}`
+- **サーバー → クライアント (Push)**:
+  - `"room_updated"`: `{"room": {...}}`
+  - `"room_closed"`: `{"room_id": "A7K2M9"}`
+
+### 三目並べ (`tic_tac_toe`) の `game_state` JSON 形式
+
+```json
+{
+  "board": ["x", null, null, "o", null, null, null, null, null],
+  "players": { "x": "p_1", "o": "p_2" },
+  "marks_by_player": { "p_1": "x", "p_2": "o" },
+  "current_turn": "p_1",
+  "current_mark": "x",
+  "move_count": 2,
+  "last_move": 3,
+  "winning_line": null,
+  "winner": null
+}
+```
+
+- `game_result`:
+  - 対局中: `{"type": "ongoing"}`
+  - 引き分け: `{"type": "draw"}`
+  - 勝敗決定: `{"type": "winner", "winner_id": "p_1"}`
+
+---
+
+## 3. JavaScript からの接続例
+
+### 公式 `phoenix` npm パッケージを使う場合（React / Vue / Vite 等）
+
+```javascript
+import { Socket } from "phoenix";
+
+const socket = new Socket("ws://localhost:4000/socket");
+socket.connect();
+
+const channel = socket.channel("room:A7K2M9", { name: "Alice" });
+channel.on("room_updated", ({ room }) => {
+  console.log("最新盤面:", room.game_state);
+});
+
+channel.join().receive("ok", ({ player_id, role_mode, room }) => {
+  console.log("入室完了:", player_id, role_mode, room);
+  channel.push("action", { type: "place", position: 4 });
+});
+```
+
+### ビルド不要の素の HTML/JS サンプルを試す
+
+本リポジトリには、外部ライブラリ一切なし（ブラウザ標準の `fetch` と `WebSocket` のみ）で動作するサンプルクライアントを同梱しています。
+
+1. Caissa サーバーを起動します：
+   ```bash
+   mix phx.server
+   ```
+2. ブラウザで [`examples/vanilla_client.html`](../examples/vanilla_client.html) を直接開きます（2タブで開いて対戦することも、1タブを `http://localhost:4000` の LiveView 画面にしてクロス対戦することもできます）。
+
+---
+
+## 4. 新しいゲームを外部 API に対応させるには
+
+`Caissa.Game.Behaviour` には外部フロントエンド向けの任意コールバックが用意されています。新しいゲームモジュールに以下の 2 つを実装するだけで、REST API と Phoenix Channels の両方へ自動的に対応します。
+
+- `serialize_state(game_state) :: map()`: 内部状態（タプルや整数キーマップ等）を JSON エンコード可能なマップへ変換
+- `parse_action(payload :: map()) :: {:ok, action} | {:error, reason}`: クライアントから送られた JSON マップをゲーム内部のアクション形式へ変換
+
+実装例は `lib/caissa/games/tic_tac_toe.ex` および `lib/caissa_web/room_serializer.ex` を参照してください。
+
+---
+
+## 5. 本番環境でのセキュリティ設定（CORS / WebSocket Origin）
+
+開発・検証のしやすさのため、デフォルトではローカル HTML や別ポートの開発サーバーから接続できるようになっています。本番環境へデプロイする際は、接続元オリジンを明示的に制限してください。
+
+1. **HTTP API の CORS 制限** (`config/runtime.exs` など):
+   ```elixir
+   config :caissa, :cors_origins, ["https://your-frontend.example.com"]
+   ```
+2. **WebSocket の Origin 制限** (`lib/caissa_web/endpoint.ex`):
+   ```elixir
+   socket "/socket", CaissaWeb.UserSocket,
+     websocket: [check_origin: ["https://your-frontend.example.com"]],
+     longpoll: false
+   ```

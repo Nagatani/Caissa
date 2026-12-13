@@ -50,3 +50,5 @@ mix precommit
   スーパービジョンツリー、各 OTP モジュールの責務、ルームのライフサイクル、無操作タイムアウトによるメモリ解放、PubSub 同期の仕組みを解説しています。
 - [新しいボードゲームの追加ガイド (`docs/adding_a_game.md`)](docs/adding_a_game.md)  
   オセロやチェスなどの別ゲームを `Caissa.Game.Behaviour` で実装し、レジストリ登録・テスト・LiveView UI へ組み込むまでの具体的な手順をまとめています。
+- [外部フロントエンド連携ガイド (`docs/external_frontend.md`)](docs/external_frontend.md)  
+  Caissa をヘッドレスな対戦バックエンドとして利用するための REST JSON API / Phoenix Channels (WebSocket) 仕様と、ビルド不要の単一 HTML/JS サンプル（[`examples/vanilla_client.html`](examples/vanilla_client.html)）の使い方を解説しています。

@@ -24,6 +24,8 @@ Caissa では、ルーム管理・プレイヤー管理・PubSub 同期などの
 | `handle_action(game_state, player_id, action)` | 必須 | アクションを検証し `{:ok, new_state}` または `{:error, reason}` を返す |
 | `check_status(game_state)` | 必須 | `:ongoing`、`{:winner, player_id}`、`:draw` のいずれかを返す |
 | `metadata() :: %{id: String.t(), name: String.t(), description: String.t()}` | 任意 | ロビーのゲーム選択やルーム画面の表示名・説明文に使用 |
+| `serialize_state(game_state) :: map()` | 任意 | 外部フロントエンド（REST API / Phoenix Channels）向けに内部状態を JSON 互換マップへ変換 |
+| `parse_action(payload :: map()) :: {:ok, action} \| {:error, reason}` | 任意 | 外部フロントエンドから送られた JSON マップを内部アクションへ変換 |
 
 ### 実装例（スケルトン: `Caissa.Games.Reversi`）
 
