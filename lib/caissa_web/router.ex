@@ -11,6 +11,7 @@ defmodule CaissaWeb.Router do
   end
 
   pipeline :api do
+    plug CaissaWeb.Plugs.CORS
     plug :accepts, ["json"]
   end
 
@@ -21,10 +22,15 @@ defmodule CaissaWeb.Router do
     live "/rooms/:id", RoomLive, :show
   end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", CaissaWeb do
-  #   pipe_through :api
-  # end
+  scope "/api", CaissaWeb.Api do
+    pipe_through :api
+
+    get "/games", GameController, :index
+    get "/rooms", RoomController, :index
+    post "/rooms", RoomController, :create
+    get "/rooms/:id", RoomController, :show
+    options "/*path", RoomController, :index
+  end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:caissa, :dev_routes) do

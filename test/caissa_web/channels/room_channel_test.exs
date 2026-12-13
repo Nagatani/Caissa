@@ -1,0 +1,95 @@
+defmodule CaissaWeb.RoomChannelTest do
+  use CaissaWeb.ChannelCase, async: false
+
+  alias Caissa.Room.Manager
+  alias CaissaWeb.RoomChannel
+  alias CaissaWeb.UserSocket
+
+  defp create_test_room do
+    room_id = "CHAN-#{System.unique_integer([:positive])}"
+    {:ok, ^room_id} = Manager.create_room(room_id: room_id)
+    on_exit(fn -> Manager.close_room(room_id) end)
+    room_id
+  end
+
+  test "two external channel clients play a full Tic-Tac-Toe match, 3rd spectates, and rematch resets" do
+    room_id = create_test_room()
+
+    # Player 1 joins
+    {:ok, reply1, socket1} =
+      UserSocket
+      |> socket(nil, %{})
+      |> subscribe_and_join(RoomChannel, "room:#{room_id}", %{"name" => "Alice"})
+
+    assert reply1.role_mode == "player"
+    assert reply1.room.status == "waiting"
+    p1_id = reply1.player_id
+
+    # Player 2 joins -> game starts
+    {:ok, reply2, socket2} =
+      UserSocket
+      |> socket(nil, %{})
+      |> subscribe_and_join(RoomChannel, "room:#{room_id}", %{"name" => "Bob"})
+
+    assert reply2.role_mode == "player"
+    assert reply2.room.status == "playing"
+    assert reply2.room.game_state.board == List.duplicate(nil, 9)
+    assert reply2.room.game_state.current_turn == p1_id
+
+    # Player 1 receives broadcast of Player 2 joining
+    assert_push "room_updated", %{room: %{status: "playing"}}
+
+    # Third client joins as spectator
+    {:ok, spec_reply, spec_socket} =
+      UserSocket
+      |> socket(nil, %{})
+      |> subscribe_and_join(RoomChannel, "room:#{room_id}", %{"name" => "Watcher"})
+
+    assert spec_reply.role_mode == "spectator"
+
+    # Spectator cannot send actions
+    spec_ref = push(spec_socket, "action", %{"type" => "place", "position" => 0})
+    assert_reply spec_ref, :error, %{reason: "spectator_cannot_act"}
+
+    # Play winning sequence for Player 1: 0, 1, 2
+    ref = push(socket1, "action", %{"type" => "place", "position" => 0})
+    assert_reply ref, :ok, %{room: %{game_state: %{board: ["x" | _]}}}
+
+    ref = push(socket2, "action", %{"type" => "place", "position" => 3})
+    assert_reply ref, :ok, %{room: %{status: "playing"}}
+
+    ref = push(socket1, "action", %{"type" => "place", "position" => 1})
+    assert_reply ref, :ok, %{room: %{status: "playing"}}
+
+    ref = push(socket2, "action", %{"type" => "place", "position" => 4})
+    assert_reply ref, :ok, %{room: %{status: "playing"}}
+
+    ref = push(socket1, "action", %{"type" => "place", "position" => 2})
+
+    assert_reply ref, :ok, %{
+      room: %{
+        status: "finished",
+        game_result: %{type: "winner", winner_id: ^p1_id},
+        game_state: %{winning_line: [0, 1, 2]}
+      }
+    }
+
+    # Reset for rematch
+    reset_ref = push(socket1, "reset", %{})
+
+    assert_reply reset_ref, :ok, %{
+      room: %{
+        status: "playing",
+        game_result: %{type: "ongoing"},
+        game_state: %{move_count: 0}
+      }
+    }
+  end
+
+  test "returns room_not_found when joining nonexistent room" do
+    assert {:error, %{reason: "room_not_found"}} =
+             UserSocket
+             |> socket(nil, %{})
+             |> subscribe_and_join(RoomChannel, "room:NO-SUCH-ROOM", %{})
+  end
+end
