@@ -174,17 +174,28 @@ channel.join().receive("ok", ({ player_id, role_mode, room }) => {
 
 ---
 
-## 5. 本番環境でのセキュリティ設定（CORS / WebSocket Origin）
+## 5. セキュリティ設定（同一オリジン & ホワイトリスト制御）
 
-開発・検証のしやすさのため、デフォルトではローカル HTML や別ポートの開発サーバーから接続できるようになっています。本番環境へデプロイする際は、接続元オリジンを明示的に制限してください。
+HTTP JSON API（`CaissaWeb.Plugs.CORS`）と WebSocket（`CaissaWeb.UserSocket`）は、共通モジュール [`CaissaWeb.OriginPolicy`](../lib/caissa_web/origin_policy.ex) によって一元的にオリジン検証を行います。
 
-1. **HTTP API の CORS 制限** (`config/runtime.exs` など):
-   ```elixir
-   config :caissa, :cors_origins, ["https://your-frontend.example.com"]
-   ```
-2. **WebSocket の Origin 制限** (`lib/caissa_web/endpoint.ex`):
-   ```elixir
-   socket "/socket", CaissaWeb.UserSocket,
-     websocket: [check_origin: ["https://your-frontend.example.com"]],
-     longpoll: false
-   ```
+### デフォルト動作（Secure by Default）
+- **本番環境 (`prod`) / テスト環境 (`test`)**: `allowed_origins: []`（**同一オリジンのみ許可**）
+  - 許可されていない第三者サイトからの HTTP API リクエストは **`403 Forbidden` (`{"error": "origin_not_allowed"}`)** で即時拒否されます（プリフライト `OPTIONS` 含む）。
+  - 許可されていないサイトからの WebSocket 接続はハンドシェイク段階で拒否されます。
+- **開発環境 (`dev`)**: ローカルの `file://` HTML や別ポートの開発サーバーから試しやすいよう `allowed_origins: :any` になっています（`CAISSA_ALLOWED_ORIGINS` を設定すると開発環境でもホワイトリスト検証を有効化できます）。
+
+### 環境変数によるホワイトリスト設定（`CAISSA_ALLOWED_ORIGINS`）
+
+クラウド環境（Fly.io, Render, Cloud Run 等）へデプロイした際、許可するフロントエンドのオリジンやドメインをカンマ区切りで指定します（再コンパイル不要、`config/runtime.exs` で実行時に読み込み）：
+
+```bash
+# 完全一致オリジン・サブドメインワイルドカード・ホスト名指定に対応
+CAISSA_ALLOWED_ORIGINS="https://play.example.com,https://*.trusted.example.com"
+```
+
+| 指定形式 | 例 | マッチ対象 |
+| --- | --- | --- |
+| 完全オリジン | `https://play.example.com` | スキーム・ホスト・ポートが一致するもの（デフォルトポート 80/443 は正規化） |
+| サブドメインワイルドカード | `https://*.example.com` | `https://app.example.com` など（`https://evil-example.com` は拒否） |
+| ホスト名のみ | `trusted.example.com` | ホスト名が完全一致するもの |
+| 未設定（本番デフォルト） | *(未設定)* | 同一オリジン（`PHX_HOST`）のみ許可 |
