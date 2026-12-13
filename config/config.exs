@@ -8,7 +8,9 @@
 import Config
 
 config :caissa,
-  generators: [timestamp_type: :utc_datetime]
+  generators: [timestamp_type: :utc_datetime],
+  # Secure by default: allow same-origin only unless overridden in dev.exs or CAISSA_ALLOWED_ORIGINS
+  allowed_origins: []
 
 # Configure the endpoint
 config :caissa, CaissaWeb.Endpoint,

@@ -43,7 +43,11 @@ config :caissa, CaissaWeb.Endpoint,
 # different ports.
 
 # Enable dev routes for dashboard and mailbox
-config :caissa, dev_routes: true
+config :caissa,
+  dev_routes: true,
+  # Allow local HTML files (file://) and separate local dev servers during development.
+  # Override via CAISSA_ALLOWED_ORIGINS env var to test strict origin allowlists locally.
+  allowed_origins: :any
 
 # Do not include metadata nor timestamps in development logs
 config :logger, :default_formatter, format: "[$level] $message\n"

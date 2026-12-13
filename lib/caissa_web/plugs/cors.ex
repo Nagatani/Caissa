@@ -1,16 +1,20 @@
 defmodule CaissaWeb.Plugs.CORS do
   @moduledoc """
-  Lightweight CORS plug for external frontend access to Caissa's JSON API.
+  Origin-enforcing CORS plug for Caissa's JSON API.
 
-  Configure allowed origins via:
+  Uses `CaissaWeb.OriginPolicy` to validate the `Origin` header:
 
-      config :caissa, :cors_origins, ["https://example.com"]
-
-  Defaults to `"*"` so local HTML/JS pages and separate dev servers can connect
-  out of the box.
+    * Same-origin or whitelisted origins receive `Access-Control-Allow-Origin`
+      and pass through (with `OPTIONS` preflight returning `204 No Content`).
+    * Disallowed origins are rejected immediately with `403 Forbidden` and
+      `{"error": "origin_not_allowed"}`.
+    * Requests without an `Origin` header (e.g., same-origin `GET` or direct
+      server calls) pass through without emitting wildcard CORS headers.
   """
 
   import Plug.Conn
+
+  alias CaissaWeb.OriginPolicy
 
   @behaviour Plug
 
@@ -19,43 +23,49 @@ defmodule CaissaWeb.Plugs.CORS do
 
   @impl true
   def call(conn, _opts) do
-    origin = resolve_origin(conn)
+    case get_req_header(conn, "origin") do
+      [origin | _] ->
+        handle_origin_request(conn, origin)
 
-    conn =
-      conn
-      |> maybe_put_origin(origin)
-      |> put_resp_header("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-      |> put_resp_header("access-control-allow-headers", "content-type, authorization, accept")
-      |> put_resp_header("access-control-max-age", "3600")
+      [] ->
+        if conn.method == "OPTIONS" do
+          conn
+          |> put_cors_method_headers()
+          |> send_resp(:no_content, "")
+          |> halt()
+        else
+          conn
+        end
+    end
+  end
 
-    if conn.method == "OPTIONS" do
-      conn
-      |> send_resp(:no_content, "")
-      |> halt()
+  defp handle_origin_request(conn, origin) do
+    if OriginPolicy.allowed_conn_origin?(conn, origin) do
+      conn =
+        conn
+        |> put_resp_header("access-control-allow-origin", origin)
+        |> put_resp_header("vary", "origin")
+        |> put_cors_method_headers()
+
+      if conn.method == "OPTIONS" do
+        conn
+        |> send_resp(:no_content, "")
+        |> halt()
+      else
+        conn
+      end
     else
       conn
+      |> put_resp_content_type("application/json")
+      |> send_resp(:forbidden, Jason.encode!(%{error: "origin_not_allowed"}))
+      |> halt()
     end
   end
 
-  defp resolve_origin(conn) do
-    case Application.get_env(:caissa, :cors_origins, "*") do
-      "*" ->
-        "*"
-
-      origins when is_list(origins) ->
-        req_origin = conn |> get_req_header("origin") |> List.first()
-        if req_origin in origins, do: req_origin, else: nil
-
-      origin when is_binary(origin) ->
-        origin
-    end
-  end
-
-  defp maybe_put_origin(conn, nil), do: conn
-
-  defp maybe_put_origin(conn, origin) do
+  defp put_cors_method_headers(conn) do
     conn
-    |> put_resp_header("access-control-allow-origin", origin)
-    |> put_resp_header("vary", "origin")
+    |> put_resp_header("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+    |> put_resp_header("access-control-allow-headers", "content-type, authorization, accept")
+    |> put_resp_header("access-control-max-age", "3600")
   end
 end

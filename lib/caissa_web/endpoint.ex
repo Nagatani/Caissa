@@ -16,7 +16,7 @@ defmodule CaissaWeb.Endpoint do
     longpoll: [connect_info: [session: @session_options]]
 
   socket "/socket", CaissaWeb.UserSocket,
-    websocket: [check_origin: false],
+    websocket: [check_origin: {CaissaWeb.OriginPolicy, :check_socket_origin?, []}],
     longpoll: false
 
   # Serve at "/" the static files from "priv/static" directory.

@@ -23,6 +23,23 @@ end
 config :caissa, CaissaWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+if allowed_origins_env = System.get_env("CAISSA_ALLOWED_ORIGINS") do
+  entries =
+    allowed_origins_env
+    |> String.split(",", trim: true)
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+
+  parsed_origins =
+    cond do
+      entries == [] -> []
+      "*" in entries -> :any
+      true -> entries
+    end
+
+  config :caissa, :allowed_origins, parsed_origins
+end
+
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
   config :caissa, CaissaWeb.Endpoint,
