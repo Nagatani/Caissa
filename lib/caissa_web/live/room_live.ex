@@ -1,7 +1,9 @@
 defmodule CaissaWeb.RoomLive do
   use CaissaWeb, :live_view
 
+  alias Caissa.Games.{Chess, Reversi}
   alias Caissa.Room.Manager
+  alias CaissaWeb.GameBoards
 
   @random_titles ~w(Knight Rook Bishop Queen King Pawn Tactician Strategist)
 
@@ -22,6 +24,7 @@ defmodule CaissaWeb.RoomLive do
            |> assign(:player_id, player_id)
            |> assign(:player_name, player_name)
            |> assign(:role_mode, :player)
+           |> assign(:selected_square, nil)
            |> assign(:room, snapshot)}
 
         {:error, :room_full} ->
@@ -34,6 +37,7 @@ defmodule CaissaWeb.RoomLive do
                |> assign(:player_id, player_id)
                |> assign(:player_name, player_name)
                |> assign(:role_mode, :spectator)
+               |> assign(:selected_square, nil)
                |> assign(:room, snapshot)}
 
             {:error, :room_not_found} ->
@@ -53,6 +57,7 @@ defmodule CaissaWeb.RoomLive do
            |> assign(:player_id, nil)
            |> assign(:player_name, player_name)
            |> assign(:role_mode, :connecting)
+           |> assign(:selected_square, nil)
            |> assign(:room, snapshot)}
 
         {:error, :room_not_found} ->
@@ -88,6 +93,9 @@ defmodule CaissaWeb.RoomLive do
       {:error, :cell_already_taken} ->
         {:noreply, put_flash(socket, :error, "そのマスにはすでに駒が置かれています。")}
 
+      {:error, :illegal_move} ->
+        {:noreply, put_flash(socket, :error, "そこには置けません。")}
+
       {:error, :game_not_started} ->
         {:noreply, put_flash(socket, :error, "対戦相手が参加するまでお待ちください。")}
 
@@ -100,13 +108,54 @@ defmodule CaissaWeb.RoomLive do
   end
 
   @impl true
+  def handle_event("select_square", %{"pos" => pos_str}, socket) do
+    with :player <- socket.assigns.role_mode,
+         true <- my_turn?(socket.assigns.room, socket.assigns.player_id),
+         {pos, ""} <- Integer.parse(pos_str) do
+      gs = socket.assigns.room.game_state
+      selected = socket.assigns.selected_square
+      legal_targets = if selected != nil, do: Map.get(gs.legal_moves, selected, []), else: []
+
+      cond do
+        selected != nil and pos in legal_targets ->
+          case Manager.perform_action(
+                 socket.assigns.room_id,
+                 socket.assigns.player_id,
+                 {:move, selected, pos}
+               ) do
+            {:ok, snapshot} ->
+              {:noreply, socket |> assign(:room, snapshot) |> assign(:selected_square, nil)}
+
+            {:error, _reason} ->
+              {:noreply, put_flash(socket, :error, "その手は指せません。")}
+          end
+
+        selected == pos ->
+          {:noreply, assign(socket, :selected_square, nil)}
+
+        Map.has_key?(gs.legal_moves, pos) ->
+          {:noreply, assign(socket, :selected_square, pos)}
+
+        true ->
+          {:noreply, assign(socket, :selected_square, nil)}
+      end
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  @impl true
   def handle_event("reset_game", _params, socket) do
     case Manager.reset_room(socket.assigns.room_id) do
       {:ok, snapshot} ->
         {:noreply,
          socket
          |> assign(:room, snapshot)
+         |> assign(:selected_square, nil)
          |> put_flash(:info, "盤面をリセットしました。新しい対局を開始します！")}
+
+      {:error, :game_not_finished} ->
+        {:noreply, put_flash(socket, :error, "対局中はリセットできません。")}
 
       {:error, :not_enough_players} ->
         {:noreply, put_flash(socket, :error, "プレイヤーが揃っていません。")}
@@ -118,7 +167,7 @@ defmodule CaissaWeb.RoomLive do
 
   @impl true
   def handle_info({:room_updated, snapshot}, socket) do
-    {:noreply, assign(socket, :room, snapshot)}
+    {:noreply, socket |> assign(:room, snapshot) |> assign(:selected_square, nil)}
   end
 
   @impl true
@@ -162,29 +211,33 @@ defmodule CaissaWeb.RoomLive do
       room.game_state.current_turn == player_id
   end
 
-  defp winning_cell?(room, pos) do
-    is_map(room.game_state) and
-      is_list(room.game_state.winning_line) and
-      pos in room.game_state.winning_line
-  end
-
-  defp last_move_cell?(room, pos) do
-    is_map(room.game_state) and room.game_state.last_move == pos
-  end
-
-  defp cell_value(room, pos) do
-    if is_map(room.game_state) do
-      Map.get(room.game_state.board, pos)
-    else
-      nil
-    end
-  end
-
   defp role_symbol(:x), do: "×"
   defp role_symbol(:o), do: "○"
-  defp role_symbol(:player_1), do: "×"
-  defp role_symbol(:player_2), do: "○"
+  defp role_symbol(:black), do: "●"
+  defp role_symbol(:white), do: "○"
+  defp role_symbol(:player_1), do: "1"
+  defp role_symbol(:player_2), do: "2"
   defp role_symbol(_), do: "・"
+
+  defp slot_badge(Chess, 0),
+    do: {"♔", "bg-stone-200 text-slate-900 dark:bg-slate-200 dark:text-slate-900", "先攻 (白)"}
+
+  defp slot_badge(Chess, 1),
+    do: {"♚", "bg-slate-800 text-white dark:bg-slate-950 dark:text-white", "後攻 (黒)"}
+
+  defp slot_badge(Reversi, 0), do: {"●", "bg-slate-900 text-white", "先攻 (黒)"}
+
+  defp slot_badge(Reversi, 1),
+    do: {"○", "bg-white text-slate-900 border border-slate-300", "後攻 (白)"}
+
+  defp slot_badge(_mod, 0),
+    do: {"×", "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400", "先攻 (Player 1)"}
+
+  defp slot_badge(_mod, 1),
+    do: {"○", "bg-rose-500/15 text-rose-500 dark:text-rose-400", "後攻 (Player 2)"}
+
+  defp slot_badge(_mod, idx),
+    do: {"#{idx + 1}", "bg-slate-200 text-slate-700", "Player #{idx + 1}"}
 
   defp current_turn_player(room) do
     if is_map(room.game_state) and room.game_state.current_turn do
@@ -316,50 +369,13 @@ defmodule CaissaWeb.RoomLive do
               <% end %>
             </div>
 
-            <%!-- 3x3 Board --%>
-            <div
-              id="tic-tac-toe-board"
-              class="grid grid-cols-3 gap-3 sm:gap-4 w-full max-w-[340px] aspect-square p-3 sm:p-4 rounded-2xl bg-slate-100 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 shadow-inner"
-            >
-              <%= for pos <- 0..8 do %>
-                <% mark = cell_value(@room, pos) %>
-                <% can_click =
-                  @role_mode == :player and my_turn?(@room, @player_id) and is_nil(mark) %>
-                <% is_win = winning_cell?(@room, pos) %>
-                <% is_last = last_move_cell?(@room, pos) %>
-
-                <button
-                  id={"cell-#{pos}"}
-                  type="button"
-                  phx-click={if(can_click, do: "place")}
-                  phx-value-pos={pos}
-                  disabled={!can_click}
-                  aria-label={"マス #{pos + 1}"}
-                  class={[
-                    "relative flex items-center justify-center rounded-xl text-5xl sm:text-6xl font-black select-none transition-all duration-150",
-                    if(is_win,
-                      do:
-                        "bg-emerald-500/20 border-2 border-emerald-500 shadow-md shadow-emerald-500/20 scale-[1.02]",
-                      else:
-                        "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm"
-                    ),
-                    can_click &&
-                      "cursor-pointer hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/40 active:scale-95",
-                    !can_click && "cursor-default",
-                    is_last && !is_win && "ring-2 ring-indigo-500/40"
-                  ]}
-                >
-                  <%= cond do %>
-                    <% mark == :x -> %>
-                      <span class="text-indigo-600 dark:text-indigo-400 leading-none">×</span>
-                    <% mark == :o -> %>
-                      <span class="text-rose-500 dark:text-rose-400 leading-none">○</span>
-                    <% true -> %>
-                      <span class="sr-only">空</span>
-                  <% end %>
-                </button>
-              <% end %>
-            </div>
+            <%!-- Game Board Component --%>
+            <GameBoards.board
+              room={@room}
+              player_id={@player_id}
+              role_mode={@role_mode}
+              selected_square={@selected_square}
+            />
 
             <%!-- Rematch / Reset Action --%>
             <%= if @room.status == :finished and @role_mode == :player do %>
@@ -409,15 +425,13 @@ defmodule CaissaWeb.RoomLive do
                       )
                     ]}
                   >
+                    <% {badge_sym, badge_cls, slot_label} = slot_badge(@room.game_module, idx) %>
                     <div class="flex items-center gap-3 min-w-0">
                       <div class={[
                         "size-10 rounded-xl flex items-center justify-center text-xl font-black shrink-0",
-                        if(idx == 0,
-                          do: "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400",
-                          else: "bg-rose-500/15 text-rose-500 dark:text-rose-400"
-                        )
+                        badge_cls
                       ]}>
-                        {if(idx == 0, do: "×", else: "○")}
+                        {badge_sym}
                       </div>
                       <div class="min-w-0">
                         <%= if player do %>
@@ -432,14 +446,14 @@ defmodule CaissaWeb.RoomLive do
                             <% end %>
                           </div>
                           <div class="text-xs text-slate-500 dark:text-slate-400">
-                            {if(idx == 0, do: "先攻 (Player 1)", else: "後攻 (Player 2)")}
+                            {slot_label}
                           </div>
                         <% else %>
                           <div class="text-sm font-medium text-slate-400 italic">
                             参加待ち…
                           </div>
                           <div class="text-xs text-slate-400">
-                            {if(idx == 0, do: "先攻 (Player 1)", else: "後攻 (Player 2)")}
+                            {slot_label}
                           </div>
                         <% end %>
                       </div>

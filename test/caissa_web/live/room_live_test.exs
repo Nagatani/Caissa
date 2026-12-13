@@ -63,4 +63,38 @@ defmodule CaissaWeb.RoomLiveTest do
     assert {:error, {:live_redirect, %{to: "/", flash: %{"error" => _}}}} =
              live(conn, ~p"/rooms/NO-SUCH-ROOM")
   end
+
+  test "renders Reversi board and synchronizes disc placement between two tabs", %{conn: conn} do
+    room_id = "REV-#{System.unique_integer([:positive])}"
+    {:ok, ^room_id} = Manager.create_room(room_id: room_id, game_id: "reversi")
+    on_exit(fn -> Manager.close_room(room_id) end)
+
+    {:ok, view1, _} = live(conn, ~p"/rooms/#{room_id}?name=BlackPlayer")
+    {:ok, view2, _} = live(build_conn(), ~p"/rooms/#{room_id}?name=WhitePlayer")
+
+    assert has_element?(view1, "#reversi-board")
+    assert has_element?(view1, "#reversi-scores")
+
+    # Black plays pos 19 -> score updates to 4:1 on both views
+    view1 |> element("#cell-19") |> render_click()
+    assert has_element?(view2, "#reversi-scores", "4")
+  end
+
+  test "renders Chess board and plays a two-click move between two tabs", %{conn: conn} do
+    room_id = "CHS-#{System.unique_integer([:positive])}"
+    {:ok, ^room_id} = Manager.create_room(room_id: room_id, game_id: "chess")
+    on_exit(fn -> Manager.close_room(room_id) end)
+
+    {:ok, view1, _} = live(conn, ~p"/rooms/#{room_id}?name=WhitePlayer")
+    {:ok, view2, _} = live(build_conn(), ~p"/rooms/#{room_id}?name=BlackPlayer")
+
+    assert has_element?(view1, "#chess-board")
+    assert has_element?(view2, "#chess-board")
+
+    # White selects e2 pawn (pos 52) then moves to e4 (pos 36)
+    view1 |> element("#cell-52") |> render_click()
+    view1 |> element("#cell-36") |> render_click()
+
+    assert has_element?(view2, "#cell-36", "♙")
+  end
 end

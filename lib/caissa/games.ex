@@ -7,7 +7,9 @@ defmodule Caissa.Games do
   """
 
   @games [
-    Caissa.Games.TicTacToe
+    Caissa.Games.TicTacToe,
+    Caissa.Games.Reversi,
+    Caissa.Games.Chess
   ]
 
   @doc """
