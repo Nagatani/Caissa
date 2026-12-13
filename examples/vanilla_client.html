@@ -648,10 +648,22 @@
 
           const meta = document.createElement("div");
           meta.className = "room-meta";
-          meta.innerHTML = `
-            <div><span class="room-id">#${room.room_id}</span> · ${statusMap[room.status] || room.status}</div>
-            <div class="muted">${room.game_name} (${room.players.length}/${room.max_players}) — ${playersText}</div>
-          `;
+
+          const titleRow = document.createElement("div");
+          const idSpan = document.createElement("span");
+          idSpan.className = "room-id";
+          idSpan.textContent = `#${room.room_id}`;
+          titleRow.appendChild(idSpan);
+          titleRow.appendChild(
+            document.createTextNode(` · ${statusMap[room.status] || room.status}`)
+          );
+
+          const detailRow = document.createElement("div");
+          detailRow.className = "muted";
+          detailRow.textContent = `${room.game_name} (${room.players.length}/${room.max_players}) — ${playersText}`;
+
+          meta.appendChild(titleRow);
+          meta.appendChild(detailRow);
 
           const btn = document.createElement("button");
           btn.className = room.status === "waiting" ? "btn-primary" : "btn-secondary";
@@ -793,14 +805,25 @@
           if (isTurn) row.classList.add("active-turn");
 
           const symbol = idx === 0 ? "×" : "○";
+          const leftSpan = document.createElement("span");
+          const symEl = document.createElement("strong");
+          symEl.textContent = symbol;
+          leftSpan.appendChild(symEl);
+
           if (p) {
             const meTag = p.id === state.playerId ? " (あなた)" : "";
-            row.innerHTML = `
-              <span><strong>${symbol}</strong> ${p.name}${meTag}</span>
-              <span class="muted">${isTurn ? "手番" : idx === 0 ? "先攻" : "後攻"}</span>
-            `;
+            leftSpan.appendChild(document.createTextNode(` ${p.name}${meTag}`));
+
+            const rightSpan = document.createElement("span");
+            rightSpan.className = "muted";
+            rightSpan.textContent = isTurn ? "手番" : idx === 0 ? "先攻" : "後攻";
+
+            row.appendChild(leftSpan);
+            row.appendChild(rightSpan);
           } else {
-            row.innerHTML = `<span class="muted"><strong>${symbol}</strong> 参加待ち…</span>`;
+            leftSpan.className = "muted";
+            leftSpan.appendChild(document.createTextNode(" 参加待ち…"));
+            row.appendChild(leftSpan);
           }
           elPlayersList.appendChild(row);
         }

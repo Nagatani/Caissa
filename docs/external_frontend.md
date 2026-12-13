@@ -86,23 +86,25 @@ curl -X POST http://localhost:4000/api/rooms \
 ### B. ルームチャンネル (`"room:<room_id>"`)
 
 - **Join (`phx_join`)**:
-  - ペイロード: `{"name": "Alice", "player_id": "(任意)"}`（`name` / `player_id` ともに省略可。未指定時は自動生成）
+  - ペイロード: `{"name": "Alice", "reconnect_token": "(再接続時のみ任意)"}`（省略時は新規プレイヤーIDとランダム名をサーバー側で採番）
   - 成功応答:
     ```json
     {
       "player_id": "p_abc123...",
+      "reconnect_token": "SFMyNTY...",
       "role_mode": "player",
       "room": { ... }
     }
     ```
-    ※ 定員到達後に参加した場合は `role_mode: "spectator"`（観戦モード）として入室します。
+    ※ 定員到達後に参加した場合は `role_mode: "spectator"`（観戦モード）として入室します。`player_id` のなりすましを防ぐため、再接続にはサーバー発行の署名付き `reconnect_token` のみ受け付けます。
   - 失敗応答: `{"reason": "room_not_found"}`
 - **クライアント → サーバー**:
   - `"action"`: ゲーム固有のアクション JSON（三目並べの場合は `{"type": "place", "position": 4}`、`0..8`）
     - 成功応答: `{"room": {...}}`
     - 失敗応答: `{"reason": "not_your_turn" | "cell_already_taken" | "spectator_cannot_act" | ...}`
-  - `"reset"`: `{}`（再戦用に盤面をリセット。プレイヤーのみ実行可）
+  - `"reset"`: `{}`（対局終了後 `status == "finished"` のみ実行可。プレイヤーのみ実行可）
     - 成功応答: `{"room": {...}}`
+    - 失敗応答: `{"reason": "game_not_finished" | "spectator_cannot_reset"}`
 - **サーバー → クライアント (Push)**:
   - `"room_updated"`: `{"room": {...}}`
   - `"room_closed"`: `{"room_id": "A7K2M9"}`
@@ -199,3 +201,11 @@ CAISSA_ALLOWED_ORIGINS="https://play.example.com,https://*.trusted.example.com"
 | サブドメインワイルドカード | `https://*.example.com` | `https://app.example.com` など（`https://evil-example.com` は拒否） |
 | ホスト名のみ | `trusted.example.com` | ホスト名が完全一致するもの |
 | 未設定（本番デフォルト） | *(未設定)* | 同一オリジン（`PHX_HOST`）のみ許可 |
+
+### その他のクラウド運用向けセキュリティ環境変数
+
+| 環境変数 | デフォルト | 説明 |
+| --- | --- | --- |
+| `CAISSA_MAX_ROOMS` | `500` | 同時稼働できる最大ルーム数。上限到達時は `429 (max_rooms_reached)` を返却（空きルームは5分で自動解放） |
+| `CAISSA_RATE_LIMIT_MAX_REQUESTS` | `60` | IP 単位（`fly-client-ip` / `x-forwarded-for` 対応）の 1 分あたり API リクエスト上限。超過時は `429 (rate_limit_exceeded)` |
+| `CAISSA_API_KEY` | *(未設定)* | 設定すると `/api/*` で `Authorization: Bearer <key>` または `x-api-key: <key>`、WebSocket で `?api_key=<key>` を必須化（未認証は `401` / 接続拒否） |
