@@ -40,6 +40,31 @@ if allowed_origins_env = System.get_env("CAISSA_ALLOWED_ORIGINS") do
   config :caissa, :allowed_origins, parsed_origins
 end
 
+if max_rooms_env = System.get_env("CAISSA_MAX_ROOMS") do
+  case Integer.parse(max_rooms_env) do
+    {max_rooms, ""} when max_rooms > 0 ->
+      config :caissa, :max_rooms, max_rooms
+
+    _ ->
+      :ok
+  end
+end
+
+if api_key_env = System.get_env("CAISSA_API_KEY") do
+  trimmed = String.trim(api_key_env)
+  if trimmed != "", do: config(:caissa, :api_key, trimmed)
+end
+
+if rate_limit_env = System.get_env("CAISSA_RATE_LIMIT_MAX_REQUESTS") do
+  case Integer.parse(rate_limit_env) do
+    {limit, ""} when limit > 0 ->
+      config :caissa, :api_rate_limit, limit: limit, window_ms: :timer.minutes(1)
+
+    _ ->
+      :ok
+  end
+end
+
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
   config :caissa, CaissaWeb.Endpoint,

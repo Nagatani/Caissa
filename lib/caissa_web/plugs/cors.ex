@@ -65,7 +65,10 @@ defmodule CaissaWeb.Plugs.CORS do
   defp put_cors_method_headers(conn) do
     conn
     |> put_resp_header("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-    |> put_resp_header("access-control-allow-headers", "content-type, authorization, accept")
+    |> put_resp_header(
+      "access-control-allow-headers",
+      "content-type, authorization, x-api-key, accept"
+    )
     |> put_resp_header("access-control-max-age", "3600")
   end
 end

@@ -12,6 +12,8 @@ defmodule CaissaWeb.Router do
 
   pipeline :api do
     plug CaissaWeb.Plugs.CORS
+    plug CaissaWeb.Plugs.ApiAuth
+    plug CaissaWeb.Plugs.RateLimit, scope: :api, limit: 60, window_ms: 60_000
     plug :accepts, ["json"]
   end
 

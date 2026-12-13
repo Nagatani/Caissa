@@ -11,6 +11,7 @@ defmodule Caissa.Application do
       CaissaWeb.Telemetry,
       {DNSCluster, query: Application.get_env(:caissa, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Caissa.PubSub},
+      CaissaWeb.RateLimiter,
       Caissa.Room.Registry,
       Caissa.Room.Supervisor,
       # Start to serve requests, typically the last entry

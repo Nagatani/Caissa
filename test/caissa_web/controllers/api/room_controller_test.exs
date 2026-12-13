@@ -2,10 +2,23 @@ defmodule CaissaWeb.Api.RoomControllerTest do
   use CaissaWeb.ConnCase, async: false
 
   alias Caissa.Room.Manager
+  alias CaissaWeb.RateLimiter
 
   setup do
-    original = Application.get_env(:caissa, :allowed_origins)
-    on_exit(fn -> Application.put_env(:caissa, :allowed_origins, original) end)
+    original_origins = Application.get_env(:caissa, :allowed_origins)
+    original_api_key = Application.get_env(:caissa, :api_key)
+    original_rate_limit = Application.get_env(:caissa, :api_rate_limit)
+    original_max_rooms = Application.get_env(:caissa, :max_rooms)
+    RateLimiter.reset()
+
+    on_exit(fn ->
+      Application.put_env(:caissa, :allowed_origins, original_origins)
+      Application.put_env(:caissa, :api_key, original_api_key)
+      Application.put_env(:caissa, :api_rate_limit, original_rate_limit)
+      Application.put_env(:caissa, :max_rooms, original_max_rooms)
+      RateLimiter.reset()
+    end)
+
     :ok
   end
 
@@ -101,5 +114,56 @@ defmodule CaissaWeb.Api.RoomControllerTest do
   test "GET /api/rooms/:id returns 404 when room does not exist", %{conn: conn} do
     conn = get(conn, ~p"/api/rooms/DOES-NOT-EXIST")
     assert %{"error" => "room_not_found"} = json_response(conn, 404)
+  end
+
+  test "enforces API rate limit and returns 429 with retry-after header", %{conn: conn} do
+    Application.put_env(:caissa, :api_rate_limit, limit: 2, window_ms: 60_000)
+
+    assert json_response(get(conn, ~p"/api/games"), 200)
+    assert json_response(get(build_conn(), ~p"/api/games"), 200)
+
+    throttled = get(build_conn(), ~p"/api/games")
+    assert %{"error" => "rate_limit_exceeded", "retry_after" => _} = json_response(throttled, 429)
+    assert [_retry] = get_resp_header(throttled, "retry-after")
+  end
+
+  test "enforces optional api_key authentication when configured", %{conn: conn} do
+    Application.put_env(:caissa, :api_key, "super-secret-key")
+
+    # Missing key -> 401
+    unauth = get(conn, ~p"/api/games")
+    assert %{"error" => "unauthorized"} = json_response(unauth, 401)
+
+    # Wrong key -> 401
+    wrong =
+      build_conn()
+      |> put_req_header("authorization", "Bearer wrong-key")
+      |> get(~p"/api/games")
+
+    assert %{"error" => "unauthorized"} = json_response(wrong, 401)
+
+    # Valid Bearer key -> 200
+    valid_bearer =
+      build_conn()
+      |> put_req_header("authorization", "Bearer super-secret-key")
+      |> get(~p"/api/games")
+
+    assert %{"games" => _} = json_response(valid_bearer, 200)
+
+    # Valid x-api-key -> 200
+    valid_header =
+      build_conn()
+      |> put_req_header("x-api-key", "super-secret-key")
+      |> get(~p"/api/games")
+
+    assert %{"games" => _} = json_response(valid_header, 200)
+  end
+
+  test "POST /api/rooms returns 429 when max_rooms limit is reached", %{conn: conn} do
+    current = Caissa.Room.Supervisor.count_rooms()
+    Application.put_env(:caissa, :max_rooms, current)
+
+    conn = post(conn, ~p"/api/rooms", %{game_id: "tic_tac_toe"})
+    assert %{"error" => "max_rooms_reached"} = json_response(conn, 429)
   end
 end

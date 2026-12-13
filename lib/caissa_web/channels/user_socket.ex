@@ -6,12 +6,18 @@ defmodule CaissaWeb.UserSocket do
 
   use Phoenix.Socket
 
+  alias CaissaWeb.Plugs.ApiAuth
+
   channel "lobby", CaissaWeb.LobbyChannel
   channel "room:*", CaissaWeb.RoomChannel
 
   @impl true
-  def connect(_params, socket, _connect_info) do
-    {:ok, socket}
+  def connect(params, socket, _connect_info) do
+    if ApiAuth.authorized?(Map.get(params, "api_key")) do
+      {:ok, socket}
+    else
+      :error
+    end
   end
 
   @impl true
