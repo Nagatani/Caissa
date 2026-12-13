@@ -92,4 +92,60 @@ defmodule CaissaWeb.RoomChannelTest do
              |> socket(nil, %{})
              |> subscribe_and_join(RoomChannel, "room:NO-SUCH-ROOM", %{})
   end
+
+  test "prevents player_id spoofing and allows signed reconnect_token reconnection" do
+    room_id = create_test_room()
+
+    {:ok, reply1, socket1} =
+      UserSocket
+      |> socket(nil, %{})
+      |> subscribe_and_join(RoomChannel, "room:#{room_id}", %{"name" => "Alice"})
+
+    {:ok, _reply2, _socket2} =
+      UserSocket
+      |> socket(nil, %{})
+      |> subscribe_and_join(RoomChannel, "room:#{room_id}", %{"name" => "Bob"})
+
+    # Mid-game reset is rejected
+    mid_reset = push(socket1, "reset", %{})
+    assert_reply mid_reset, :error, %{reason: "game_not_finished"}
+
+    # Attacker tries to spoof Alice's public player_id -> ignored, becomes spectator
+    {:ok, spoof_reply, spoof_socket} =
+      UserSocket
+      |> socket(nil, %{})
+      |> subscribe_and_join(RoomChannel, "room:#{room_id}", %{
+        "player_id" => reply1.player_id,
+        "name" => "Attacker"
+      })
+
+    assert spoof_reply.role_mode == "spectator"
+    assert spoof_reply.player_id != reply1.player_id
+
+    spoof_act = push(spoof_socket, "action", %{"type" => "place", "position" => 0})
+    assert_reply spoof_act, :error, %{reason: "spectator_cannot_act"}
+
+    # Legitimate reconnect with signed reconnect_token keeps Alice's player_id
+    {:ok, rejoin_reply, _rejoin_socket} =
+      UserSocket
+      |> socket(nil, %{})
+      |> subscribe_and_join(RoomChannel, "room:#{room_id}", %{
+        "reconnect_token" => reply1.reconnect_token,
+        "name" => "Alice"
+      })
+
+    assert rejoin_reply.role_mode == "player"
+    assert rejoin_reply.player_id == reply1.player_id
+  end
+
+  test "UserSocket enforces optional api_key when configured" do
+    original = Application.get_env(:caissa, :api_key)
+    on_exit(fn -> Application.put_env(:caissa, :api_key, original) end)
+
+    Application.put_env(:caissa, :api_key, "ws-secret")
+
+    assert :error = connect(UserSocket, %{})
+    assert :error = connect(UserSocket, %{"api_key" => "wrong"})
+    assert {:ok, _socket} = connect(UserSocket, %{"api_key" => "ws-secret"})
+  end
 end

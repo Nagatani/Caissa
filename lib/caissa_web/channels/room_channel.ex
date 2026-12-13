@@ -10,10 +10,12 @@ defmodule CaissaWeb.RoomChannel do
   alias CaissaWeb.RoomSerializer
 
   @random_titles ~w(Knight Rook Bishop Queen King Pawn Tactician Strategist)
+  @token_salt "caissa_room_player_v1"
+  @token_max_age 7_200
 
   @impl true
   def join("room:" <> room_id, params, socket) do
-    player_id = resolve_player_id(Map.get(params, "player_id"))
+    player_id = resolve_player_id(room_id, Map.get(params, "reconnect_token"))
     player_name = resolve_player_name(Map.get(params, "name"))
 
     case Manager.join_room(room_id, %{id: player_id, name: player_name}) do
@@ -29,6 +31,7 @@ defmodule CaissaWeb.RoomChannel do
 
         reply = %{
           player_id: player_id,
+          reconnect_token: sign_reconnect_token(room_id, player_id),
           role_mode: "player",
           room: RoomSerializer.serialize_room(snapshot)
         }
@@ -113,12 +116,24 @@ defmodule CaissaWeb.RoomChannel do
 
   # Private helpers
 
-  defp resolve_player_id(id) when is_binary(id) do
-    trimmed = String.trim(id)
-    if trimmed == "", do: generate_player_id(), else: String.slice(trimmed, 0, 64)
+  defp resolve_player_id(room_id, token) when is_binary(token) and token != "" do
+    case Phoenix.Token.verify(CaissaWeb.Endpoint, @token_salt, token, max_age: @token_max_age) do
+      {:ok, %{room_id: ^room_id, player_id: player_id}} when is_binary(player_id) ->
+        player_id
+
+      _ ->
+        generate_player_id()
+    end
   end
 
-  defp resolve_player_id(_), do: generate_player_id()
+  defp resolve_player_id(_room_id, _token), do: generate_player_id()
+
+  defp sign_reconnect_token(room_id, player_id) do
+    Phoenix.Token.sign(CaissaWeb.Endpoint, @token_salt, %{
+      room_id: room_id,
+      player_id: player_id
+    })
+  end
 
   defp generate_player_id do
     "p_" <> Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
