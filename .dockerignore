@@ -1,0 +1,11 @@
+# Keep the Docker build context clean and fast
+.git
+.gitignore
+_build
+deps
+docs
+examples
+test
+*.md
+fly.toml
+erl_crash.dump

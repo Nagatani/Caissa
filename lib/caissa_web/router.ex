@@ -24,6 +24,10 @@ defmodule CaissaWeb.Router do
     live "/rooms/:id", RoomLive, :show
   end
 
+  scope "/", CaissaWeb do
+    get "/health", HealthController, :index
+  end
+
   scope "/api", CaissaWeb.Api do
     pipe_through :api
 
