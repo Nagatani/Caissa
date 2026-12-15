@@ -1,13 +1,46 @@
 # Caissa（カイッサ）
 
-Elixir / Phoenix LiveView で構築された、汎用的な対戦型ボードゲーム基盤フレームワークです。  
+Elixir / Phoenix で構築された、汎用的なターン制ボードゲーム基盤フレームワークです。  
 Erlang VM (BEAM) の強みである **「1対戦ルーム = 1プロセス」**・**耐障害性**・**PubSub によるリアルタイム同期** を活かし、データベース不要・インメモリで高速に動作します。
 
-ゲームルールは `Caissa.Game.Behaviour` として分離されており、リファレンス実装として **三目並べ（Tic-Tac-Toe）** を同梱しています。
+ゲームルールは `Caissa.Game.Behaviour` として完全に分離されており、**Phoenix LiveView のフルスタック対戦アプリ**としても、**外部フロントエンド（HTML/JS・React・Vue・モバイルアプリ等）向けのヘッドレス対戦バックエンド（REST API + WebSocket）**としても利用できます。
 
 ---
 
-## 簡易的な使用方法
+## 同梱サンプルゲーム
+
+| ゲーム | `game_id` | 概要 |
+| --- | --- | --- |
+| **Tic-Tac-Toe（三目並べ）** | `tic_tac_toe` | 3×3 盤面のリファレンス実装 |
+| **Reversi（オセロ）** | `reversi` | 8×8 盤面・合法手ガイド・自動パス・石数カウント対応 |
+| **Chess（チェス）** | `chess` | 8×8 盤面・チェック/チェックメイト・キャスリング・アンパッサン・プロモーション対応 |
+| **Connect Four（四目並べ）** | `connect_four` | 7列×6段・重力落下・4連判定対応 |
+
+---
+
+## 外部フロントエンド実装サンプル
+
+Caissa をバックエンド API / WebSocket サーバーとして利用する、HTML/JS のみの外部フロントエンドサンプルを用意しています。
+
+- **別リポジトリ（HTML/JS フロントエンド実装例）**: [Nagatani/Caissa-front-sample](https://github.com/Nagatani/Caissa-front-sample)
+  - ライブデモ（GitHub Pages）: https://nagatani.github.io/Caissa-front-sample/
+- **リポジトリ同梱の最小単一ファイル版**: [`examples/vanilla_client.html`](examples/vanilla_client.html)（依存ゼロ・ビルド不要）
+
+※ Caissa 本体の LiveView 画面と外部 HTML/JS クライアントは同じルームプロセスを共有するため、同じルーム ID でそのままクロス対戦できます。
+
+---
+
+## ゲーム基盤としての 2 つの使い方
+
+1. **フルスタック（Phoenix LiveView）で使う**
+   - `Caissa.Game.Behaviour` を実装して `lib/caissa/games.ex` に登録し、`CaissaWeb.GameBoards` に盤面コンポーネントを追加するだけで、リアルタイム対戦・観戦・再戦まで揃った Web アプリを構築できます。
+2. **ヘッドレス対戦バックエンド（REST JSON API + Phoenix Channels）として使う**
+   - ゲームモジュールに `serialize_state/1` と `parse_action/1` を実装すると、`GET /api/games`・`POST /api/rooms`・WebSocket（`"lobby"` / `"room:<id>"`）経由で任意のフロントエンドから対戦できます。
+   - 本番環境では同一オリジン・ホワイトリスト制御（`CAISSA_ALLOWED_ORIGINS`）、同時ルーム数上限（`CAISSA_MAX_ROOMS`）、IP レート制限、署名付き再接続トークン（`reconnect_token`）、任意 API キー認証（`CAISSA_API_KEY`）を標準装備しています。
+
+---
+
+## クイックスタート
 
 ### 動作環境
 - Elixir 1.17 以上（Elixir 1.18 / Erlang/OTP 27〜28 で動作確認済み）
@@ -27,30 +60,31 @@ mix phx.server
 
 ### 2. リアルタイム対戦の試しかた
 
-1. ロビー画面でプレイヤー名（空欄ならランダム生成）とゲーム種別（`Tic-Tac-Toe (三目並べ)`）を選び、**「ルームを作成して入室」** をクリックします。
+1. ロビー画面でプレイヤー名（空欄ならランダム生成）とゲーム種別を選び、**「ルームを作成して入室」** をクリックします。
 2. 対戦ルーム画面の **「招待URLをコピー」** を押し、別タブまたは別ブラウザで同じ URL（`/rooms/:id`）を開きます。
-3. 2人目が入室すると自動で対局が開始され、マスをクリックするたびに両方の画面がリアルタイムに同期されます。
-4. 決着後は **「もう一度対戦する（リセット）」** で即座に再戦できます。3つ目のタブで開くと自動的に **観戦モード** になります。
+3. 2人目が入室すると自動で対局が開始され、両方の画面がリアルタイムに同期されます。
+4. 決着後は **「もう一度対戦する（リセット）」** で再戦できます。3つ目のタブで開くと自動的に **観戦モード** になります。
 
-### 3. テストとコードチェック
+### 3. テストと事前チェック
 
 ```bash
 # 全テスト実行
 mix test
 
-# コンパイル警告チェック・フォーマット・全テストを一括実行
+# コンパイル警告チェック・フォーマット・全テストを一括実行（PR 前の推奨コマンド）
 mix precommit
 ```
 
 ---
 
-## ドキュメント
+## ドキュメント（目的別ガイド）
 
-- [アーキテクチャ設計 (`docs/architecture.md`)](docs/architecture.md)  
-  スーパービジョンツリー、各 OTP モジュールの責務、ルームのライフサイクル、無操作タイムアウトによるメモリ解放、PubSub 同期の仕組みを解説しています。
-- [新しいボードゲームの追加ガイド (`docs/adding_a_game.md`)](docs/adding_a_game.md)  
-  オセロやチェスなどの別ゲームを `Caissa.Game.Behaviour` で実装し、レジストリ登録・テスト・LiveView UI へ組み込むまでの具体的な手順をまとめています。
-- [外部フロントエンド連携ガイド (`docs/external_frontend.md`)](docs/external_frontend.md)  
-  Caissa をヘッドレスな対戦バックエンドとして利用するための REST JSON API / Phoenix Channels (WebSocket) 仕様と、ビルド不要の単一 HTML/JS サンプル（[`examples/vanilla_client.html`](examples/vanilla_client.html)）の使い方を解説しています。
-- [Fly.io デプロイガイド (`docs/deploy_flyio.md`)](docs/deploy_flyio.md)  
-  DB 不要・1コンテナ構成で LiveView 画面と外部フロントエンド向け API/WebSocket を Fly.io に同時公開する手順と推奨設定をまとめています。
+ゲーム基盤として Caissa を導入・拡張・運用するためのドキュメントです。目的にあわせて参照してください。
+
+| やりたいこと | ドキュメント | 内容 |
+| --- | --- | --- |
+| **全体の仕組みを理解する** | [アーキテクチャ設計 (`docs/architecture.md`)](docs/architecture.md) | スーパービジョンツリー、OTP モジュール責務、ルームライフサイクル、無操作タイムアウト解放、PubSub 同期設計 |
+| **独自のボードゲームを追加する** | [新しいボードゲームの追加ガイド (`docs/adding_a_game.md`)](docs/adding_a_game.md) | `Caissa.Game.Behaviour` 実装、`Caissa.Games` 登録、単体テスト、`GameBoards` UI 対応、CI/Elixir 1.18 の注意点 |
+| **別フロントエンド（HTML/JS 等）から使う** | [外部フロントエンド連携ガイド (`docs/external_frontend.md`)](docs/external_frontend.md) | REST JSON API・Phoenix Channels プロトコル仕様、JSON スキーマ、`Caissa-front-sample` 連携、オリジン/API キー制御 |
+| **クラウド（Fly.io）へ公開する** | [Fly.io デプロイガイド (`docs/deploy_flyio.md`)](docs/deploy_flyio.md) | DB 不要・1コンテナ構成での公開手順、`/health` チェック、無料枠向け `fly.toml`・環境変数設定 |
+| **セキュリティ方針を確認する** | [セキュリティポリシー (`SECURITY.md`)](SECURITY.md) | サポート対象、脆弱性報告手順（Private Vulnerability Reporting）、搭載セキュリティ機能一覧 |
