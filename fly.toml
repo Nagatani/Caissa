@@ -1,0 +1,40 @@
+# fly.toml app configuration file generated for caissa on 2026-12-14T09:13:08+09:00
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'caissa'
+primary_region = 'nrt'
+kill_signal = 'SIGTERM'
+
+[build]
+[env]
+  PHX_HOST = 'caissa.fly.dev'
+  PORT = '8080'
+  CAISSA_MAX_ROOMS = '100'
+  CAISSA_RATE_LIMIT_MAX_REQUESTS = '60'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
+
+  [[http_service.checks]]
+    grace_period = '10s'
+    interval = '30s'
+    method = 'GET'
+    timeout = '5s'
+    path = '/health'
+
+  [http_service.concurrency]
+    type = 'connections'
+    hard_limit = 1000
+    soft_limit = 1000
+
+[[vm]]
+  memory = '256mb'
+  cpu_kind = 'shared'
+  cpus = 1
