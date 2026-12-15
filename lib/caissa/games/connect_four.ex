@@ -271,9 +271,15 @@ defmodule Caissa.Games.ConnectFour do
 
   defp ensure_players_turn(_state, _player_id), do: {:error, :not_your_turn}
 
-  defp parse_column({:drop, col}) when is_integer(col) and col in 0..(@cols - 1), do: {:ok, col}
-  defp parse_column(%{column: col}) when is_integer(col) and col in 0..(@cols - 1), do: {:ok, col}
-  defp parse_column(col) when is_integer(col) and col in 0..(@cols - 1), do: {:ok, col}
+  defp parse_column({:drop, col}) when is_integer(col) and col >= 0 and col < @cols,
+    do: {:ok, col}
+
+  defp parse_column(%{column: col}) when is_integer(col) and col >= 0 and col < @cols,
+    do: {:ok, col}
+
+  defp parse_column(col) when is_integer(col) and col >= 0 and col < @cols,
+    do: {:ok, col}
+
   defp parse_column(_), do: {:error, :invalid_column}
 
   # 指定列の一番下の空き段（row = 5 から 0 へ向かって探索）を返す
@@ -299,7 +305,7 @@ defmodule Caissa.Games.ConnectFour do
   end
 
   defp collect_same(board, r, c, dr, dc, mark, acc)
-       when r in 0..(@rows - 1) and c in 0..(@cols - 1) do
+       when r >= 0 and r < @rows and c >= 0 and c < @cols do
     idx = r * @cols + c
 
     if Map.get(board, idx) == mark do
