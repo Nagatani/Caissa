@@ -411,11 +411,9 @@ defmodule CaissaWeb.GameBoards do
           >
             <%= cond do %>
               <% disc == :red -> %>
-                <span class="size-[86%] rounded-full bg-gradient-to-br from-rose-400 via-rose-500 to-rose-700 shadow-md block">
-                </span>
+                <span class="size-[86%] rounded-full bg-gradient-to-br from-rose-400 via-rose-500 to-rose-700 shadow-md block"></span>
               <% disc == :yellow -> %>
-                <span class="size-[86%] rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 shadow-md block">
-                </span>
+                <span class="size-[86%] rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 shadow-md block"></span>
               <% true -> %>
                 <span class="sr-only">空</span>
             <% end %>
