@@ -8,7 +8,7 @@ defmodule CaissaWeb.GameBoards do
 
   use CaissaWeb, :html
 
-  alias Caissa.Games.{Chess, Reversi, TicTacToe}
+  alias Caissa.Games.{Chess, ConnectFour, Reversi, TicTacToe}
 
   attr :room, :map, required: true
   attr :player_id, :string, default: nil
@@ -29,6 +29,15 @@ defmodule CaissaWeb.GameBoards do
           role_mode={@role_mode}
           selected_square={@selected_square}
         />
+      <% ConnectFour -> %>
+        <.connect_four_board room={@room} player_id={@player_id} role_mode={@role_mode} />
+      <% _ -> %>
+        <div
+          id="unsupported-board-fallback"
+          class="w-full rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 p-8 text-center text-sm text-slate-600 dark:text-slate-400"
+        >
+          このゲームの LiveView 専用盤面はまだ実装されていません（外部フロントエンド / WebSocket API からは利用できます）。
+        </div>
     <% end %>
     """
   end
@@ -352,6 +361,65 @@ defmodule CaissaWeb.GameBoards do
           </div>
         </div>
       <% end %>
+    </div>
+    """
+  end
+
+  # --- Connect Four (7x6) ---
+
+  attr :room, :map, required: true
+  attr :player_id, :string, default: nil
+  attr :role_mode, :atom, required: true
+
+  def connect_four_board(assigns) do
+    last_index =
+      case is_map(assigns.room.game_state) && assigns.room.game_state.last_move do
+        %{index: idx} -> idx
+        _ -> nil
+      end
+
+    assigns = assign(assigns, :last_index, last_index)
+
+    ~H"""
+    <div class="w-full flex flex-col items-center space-y-3">
+      <div
+        id="connect-four-board"
+        class="grid grid-cols-7 grid-rows-6 gap-2 p-3 rounded-2xl bg-blue-700 dark:bg-blue-900 border-2 border-blue-900/70 shadow-lg w-full max-w-[440px] aspect-[7/6]"
+      >
+        <%= for pos <- 0..41 do %>
+          <% col = rem(pos, 7) %>
+          <% disc = cell_value(@room, pos) %>
+          <% col_open = is_nil(cell_value(@room, col)) %>
+          <% can_click = @role_mode == :player and my_turn?(@room, @player_id) and col_open %>
+          <% is_win = winning_cell?(@room, pos) %>
+          <% is_last = @last_index == pos %>
+
+          <button
+            id={"cell-#{pos}"}
+            type="button"
+            phx-click={if(can_click, do: "drop")}
+            phx-value-col={col}
+            disabled={!can_click}
+            aria-label={"列 #{col + 1}"}
+            class={[
+              "relative aspect-square w-full h-full min-h-0 overflow-hidden flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-950 shadow-inner transition-all duration-150",
+              can_click && "cursor-pointer hover:ring-2 hover:ring-blue-300",
+              !can_click && "cursor-default",
+              is_win && "ring-[3px] ring-emerald-400 scale-[1.04]",
+              is_last && !is_win && "ring-2 ring-white/80"
+            ]}
+          >
+            <%= cond do %>
+              <% disc == :red -> %>
+                <span class="size-[86%] rounded-full bg-gradient-to-br from-rose-400 via-rose-500 to-rose-700 shadow-md block"></span>
+              <% disc == :yellow -> %>
+                <span class="size-[86%] rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-amber-500 shadow-md block"></span>
+              <% true -> %>
+                <span class="sr-only">空</span>
+            <% end %>
+          </button>
+        <% end %>
+      </div>
     </div>
     """
   end

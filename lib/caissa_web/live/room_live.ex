@@ -1,7 +1,7 @@
 defmodule CaissaWeb.RoomLive do
   use CaissaWeb, :live_view
 
-  alias Caissa.Games.{Chess, Reversi}
+  alias Caissa.Games.{Chess, ConnectFour, Reversi}
   alias Caissa.Room.Manager
   alias CaissaWeb.GameBoards
 
@@ -95,6 +95,31 @@ defmodule CaissaWeb.RoomLive do
 
       {:error, :illegal_move} ->
         {:noreply, put_flash(socket, :error, "そこには置けません。")}
+
+      {:error, :game_not_started} ->
+        {:noreply, put_flash(socket, :error, "対戦相手が参加するまでお待ちください。")}
+
+      {:error, :game_already_finished} ->
+        {:noreply, put_flash(socket, :info, "この対局はすでに終了しています。")}
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
+  @impl true
+  def handle_event("drop", %{"col" => col_str}, socket) do
+    with :player <- socket.assigns.role_mode,
+         {col, ""} <- Integer.parse(col_str),
+         {:ok, snapshot} <-
+           Manager.perform_action(socket.assigns.room_id, socket.assigns.player_id, {:drop, col}) do
+      {:noreply, assign(socket, :room, snapshot)}
+    else
+      {:error, :not_your_turn} ->
+        {:noreply, put_flash(socket, :error, "相手の手番です。しばらくお待ちください。")}
+
+      {:error, :column_full} ->
+        {:noreply, put_flash(socket, :error, "その列はいっぱいです。別の列を選んでください。")}
 
       {:error, :game_not_started} ->
         {:noreply, put_flash(socket, :error, "対戦相手が参加するまでお待ちください。")}
@@ -215,6 +240,8 @@ defmodule CaissaWeb.RoomLive do
   defp role_symbol(:o), do: "○"
   defp role_symbol(:black), do: "●"
   defp role_symbol(:white), do: "○"
+  defp role_symbol(:red), do: "赤"
+  defp role_symbol(:yellow), do: "黄"
   defp role_symbol(:player_1), do: "1"
   defp role_symbol(:player_2), do: "2"
   defp role_symbol(_), do: "・"
@@ -229,6 +256,9 @@ defmodule CaissaWeb.RoomLive do
 
   defp slot_badge(Reversi, 1),
     do: {"○", "bg-white text-slate-900 border border-slate-300", "後攻 (白)"}
+
+  defp slot_badge(ConnectFour, 0), do: {"●", "bg-rose-500 text-white", "先攻 (赤)"}
+  defp slot_badge(ConnectFour, 1), do: {"●", "bg-amber-400 text-slate-900", "後攻 (黄)"}
 
   defp slot_badge(_mod, 0),
     do: {"×", "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400", "先攻 (Player 1)"}

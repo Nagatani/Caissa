@@ -97,4 +97,20 @@ defmodule CaissaWeb.RoomLiveTest do
 
     assert has_element?(view2, "#cell-36", "♙")
   end
+
+  test "renders Connect Four board and drops disc into lowest row across two tabs", %{conn: conn} do
+    room_id = "C4-#{System.unique_integer([:positive])}"
+    {:ok, ^room_id} = Manager.create_room(room_id: room_id, game_id: "connect_four")
+    on_exit(fn -> Manager.close_room(room_id) end)
+
+    {:ok, view1, _} = live(conn, ~p"/rooms/#{room_id}?name=RedPlayer")
+    {:ok, view2, _} = live(build_conn(), ~p"/rooms/#{room_id}?name=YellowPlayer")
+
+    assert has_element?(view1, "#connect-four-board")
+    assert has_element?(view2, "#connect-four-board")
+
+    # Click top cell of column 3 (pos 3) -> disc lands at bottom cell (row 5, col 3 = pos 38)
+    view1 |> element("#cell-3") |> render_click()
+    assert has_element?(view2, "#cell-38 span.from-rose-400")
+  end
 end
