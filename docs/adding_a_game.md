@@ -134,32 +134,16 @@ mix test test/caissa/games/<your_game>_test.exs
 
 ---
 
-## Step 4: LiveView UI に盤面表示を追加する
+## Step 4: LiveView UI に盤面表示を追加する（任意・外部 API 専用なら省略可）
 
-現在の `CaissaWeb.RoomLive`（`lib/caissa_web/live/room_live.ex`）は三目並べ用の盤面を直接レンダリングしています。複数ゲームに対応する際は、ゲームごとの盤面コンポーネント（例: `CaissaWeb.GameComponents.TicTacToe`, `CaissaWeb.GameComponents.Reversi`）を切り出し、`@room.game_module` に応じて出し分ける構成が推奨です。
+盤面 UI は [`CaissaWeb.GameBoards`](../lib/caissa_web/components/game_boards.ex) にゲームごとの関数コンポーネントとして集約されています。
 
-### 盤面コンポーネントの分岐イメージ
-
-```heex
-<%= case @room.game_module do %>
-  <% Caissa.Games.TicTacToe -> %>
-    <CaissaWeb.GameComponents.TicTacToe.board
-      room={@room}
-      player_id={@player_id}
-      role_mode={@role_mode}
-    />
-  <% Caissa.Games.Reversi -> %>
-    <CaissaWeb.GameComponents.Reversi.board
-      room={@room}
-      player_id={@player_id}
-      role_mode={@role_mode}
-    />
-<% end %>
-```
-
-### イベント送信の共通パターン
-
-`RoomLive` の `handle_event/3` では、画面からのイベントを各ゲーム固有のアクションに変換して `Caissa.Room.Manager.perform_action/3` を呼び出すだけです。状態更新と他タブへの同期は `Room.Server` と PubSub が自動で行います。
+1. `lib/caissa_web/components/game_boards.ex` の `board/1` に新しいゲームの分岐と盤面コンポーネント（例: `connect_four_board/1`）を追加します。
+   - ※ `board/1` にはフォールバック節があるため、外部フロントエンド専用のゲームとして追加する場合は省略してもクラッシュしません。
+   - グリッドのセルが文字サイズで縦に伸びないよう、グリッドに `grid-rows-*`、各セルに `aspect-square w-full h-full min-h-0 overflow-hidden` を指定してください。
+2. [`CaissaWeb.RoomLive`](../lib/caissa_web/live/room_live.ex) で以下を必要に応じて追加します：
+   - 新しい操作イベント（例: `handle_event("drop", ...)`）から `Caissa.Room.Manager.perform_action/3` を呼び出す処理
+   - サイドバーのプレイヤー表示用ヘルパー（`slot_badge/2`・`role_symbol/1`）
 
 ```elixir
 Manager.perform_action(socket.assigns.room_id, socket.assigns.player_id, action)
@@ -167,10 +151,40 @@ Manager.perform_action(socket.assigns.room_id, socket.assigns.player_id, action)
 
 ---
 
+## よくあるつまずきポイント（CI・実装時の注意点）
+
+### 1. Elixir 1.18 のガード節レンジ警告で CI が落ちる
+CI（`.github/workflows/ci.yml`）では `mix compile --warnings-as-errors` を実行しているため、**コンパイル警告が 1 件でもあるとビルド失敗**になります。
+
+Elixir 1.18 では、ガード節の中でモジュール属性を含む式レンジ（例: `0..(@cols - 1)`）を書くとステップ省略の警告が出ます。
+
+```elixir
+# NG: Elixir 1.18 で警告（--warnings-as-errors で失敗）
+defp parse_column(col) when is_integer(col) and col in 0..(@cols - 1), do: {:ok, col}
+
+# OK（推奨）: 不等号比較で書く
+defp parse_column(col) when is_integer(col) and col >= 0 and col < @cols, do: {:ok, col}
+
+# OK: ステップを明示する
+defp parse_column(col) when is_integer(col) and col in 0..(@cols - 1)//1, do: {:ok, col}
+```
+
+### 2. プッシュ前に `mix precommit` を実行する
+CI では `mix format --check-formatted`・`mix compile --warnings-as-errors`・`mix test`・`mix hex.audit` を検証します。PR をプッシュする前にローカルで以下を実行しておくと、フォーマット漏れや警告エラーを事前に防げます：
+
+```bash
+mix precommit
+```
+
+### 3. `lib/caissa/games.ex` に登録すると LiveView ロビーにも表示される
+`@games` に追加したゲームは REST API (`GET /api/games`) だけでなく、LiveView のロビー画面（`/`）のゲーム選択にも自動で表示されます。LiveView 上でも遊べるようにしたい場合は Step 4（`GameBoards` / `RoomLive`）もセットで実装してください。
+
+---
+
 ## 追加完了前のチェックリスト
 
-- [ ] `Caissa.Game.Behaviour` の 4 つの必須コールバック（+ `metadata/0`）を実装した
+- [ ] `Caissa.Game.Behaviour` の 4 つの必須コールバック（+ `metadata/0`, 外部 API 用に `serialize_state/1`, `parse_action/1`）を実装した
 - [ ] `lib/caissa/games.ex` の `@games` に追加した
 - [ ] `test/caissa/games/` にユニットテストを追加した
-- [ ] `RoomLive`（および盤面コンポーネント）で表示・操作・リセットができることを確認した
+- [ ] （LiveView 対応する場合）`CaissaWeb.GameBoards` と `CaissaWeb.RoomLive` に対応し、LiveView テストを追加した
 - [ ] `mix precommit` を実行し、コンパイル警告ゼロ・フォーマット済み・全テスト通過を確認した
