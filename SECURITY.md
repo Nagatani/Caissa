@@ -1,0 +1,30 @@
+# Security Policy
+
+## Supported Versions
+
+セキュリティアップデートは `main` ブランチの最新バージョンのみを対象としています。
+
+| Branch / Version | Supported |
+| --- | --- |
+| `main` (latest) | :white_check_mark: |
+
+## Reporting a Vulnerability
+
+セキュリティ上の脆弱性を発見した場合は、**公開 Issue には投稿せず**、GitHub の **Private Vulnerability Reporting（Security Advisories）** から非公開でご報告ください。
+
+- GitHub リポジトリの **Security** タブ → **Advisories** → **Report a vulnerability**
+
+ご報告の際は、以下の情報を含めていただけると迅速に対応できます：
+- 脆弱性の概要と影響範囲
+- 再現手順（可能であれば最小の検証コード）
+- 想定される修正案（任意）
+
+報告を受領次第、内容を確認のうえ修正および公開方針をご連絡します。
+
+## Security Architecture Notes
+
+Caissa は本番環境において以下のセキュリティ機構を備えています：
+- `CaissaWeb.OriginPolicy` による同一オリジン・ホワイトリスト制御（HTTP REST API / WebSocket 共通）
+- `CaissaWeb.RateLimiter` による IP 単位のレート制限および `CAISSA_MAX_ROOMS` による同時ルーム数上限
+- `CaissaWeb.Plugs.ApiAuth` による任意の API キー認証（定数時間比較）
+- `Phoenix.Token` による署名付き再接続トークン（`player_id` なりすまし防止）
