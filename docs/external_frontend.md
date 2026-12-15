@@ -155,8 +155,13 @@ channel.join().receive("ok", ({ player_id, role_mode, room }) => {
 
 ### ビルド不要の素の HTML/JS サンプルを試す
 
-本リポジトリには、外部ライブラリ一切なし（ブラウザ標準の `fetch` と `WebSocket` のみ）で動作するサンプルクライアントを同梱しています。
+外部フロントエンド実装のリファレンスとして、2 つのサンプルを用意しています：
 
+- **独立リポジトリ版（HTML/JS フロントエンド構成例）**: [Nagatani/Caissa-front-sample](https://github.com/Nagatani/Caissa-front-sample)
+  - ライブデモ（GitHub Pages）: https://nagatani.github.io/Caissa-front-sample/
+- **本リポジトリ同梱の単一ファイル版**: [`examples/vanilla_client.html`](../examples/vanilla_client.html)（ブラウザ標準の `fetch` と `WebSocket` のみ・外部ライブラリなし）
+
+ローカルで単一ファイル版を試す場合：
 1. Caissa サーバーを起動します：
    ```bash
    mix phx.server
