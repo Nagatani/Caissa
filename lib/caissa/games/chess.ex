@@ -8,6 +8,8 @@ defmodule Caissa.Games.Chess do
   - Supports all standard rules: piece movement, check detection, self-check filtering,
     castling (kingside & queenside), en passant, pawn promotion (defaults to `:queen`),
     checkmate, stalemate, and insufficient material draw.
+  - Threefold repetition and the 50-move rule end the game as a draw automatically,
+    without a claim, so a match can never go on forever.
   """
 
   @behaviour Caissa.Game.Behaviour
@@ -20,6 +22,9 @@ defmodule Caissa.Games.Chess do
 
   @back_rank [:rook, :knight, :bishop, :queen, :king, :bishop, :knight, :rook]
   @valid_promotions [:queen, :rook, :bishop, :knight]
+
+  # 50 moves by each side without a capture or pawn move
+  @max_quiet_plies 100
 
   @type color :: :white | :black
   @type piece_type :: :king | :queen | :rook | :bishop | :knight | :pawn
@@ -63,6 +68,9 @@ defmodule Caissa.Games.Chess do
       en_passant: nil,
       legal_moves: legal_moves,
       in_check?: false,
+      checked_color: nil,
+      quiet_plies: 0,
+      positions: %{position_key(board, :white, castling, nil, legal_moves) => 1},
       captured: %{white: [], black: []},
       move_count: 0,
       last_move: nil,
@@ -91,6 +99,14 @@ defmodule Caissa.Games.Chess do
       opp_legal_moves =
         compute_legal_moves_map(new_board, opp_color, new_castling, new_en_passant)
 
+      irreversible? = captured_piece != nil or match?({_, :pawn}, state.board[from])
+      quiet_plies = if irreversible?, do: 0, else: state.quiet_plies + 1
+
+      key = position_key(new_board, opp_color, new_castling, new_en_passant, opp_legal_moves)
+      # Earlier positions cannot come back after an irreversible move
+      seen = if irreversible?, do: %{}, else: state.positions
+      positions = Map.update(seen, key, 1, &(&1 + 1))
+
       {next_mark, next_turn, winner, draw?, end_reason} =
         cond do
           map_size(opp_legal_moves) == 0 and opp_in_check? ->
@@ -101,6 +117,12 @@ defmodule Caissa.Games.Chess do
 
           insufficient_material?(new_board) ->
             {color, nil, nil, true, :insufficient_material}
+
+          positions[key] >= 3 ->
+            {color, nil, nil, true, :threefold_repetition}
+
+          quiet_plies >= @max_quiet_plies ->
+            {color, nil, nil, true, :fifty_move_rule}
 
           true ->
             {opp_color, Map.get(state.players, opp_color), nil, false, nil}
@@ -114,7 +136,10 @@ defmodule Caissa.Games.Chess do
           castling: new_castling,
           en_passant: new_en_passant,
           legal_moves: if(next_turn, do: opp_legal_moves, else: %{}),
-          in_check?: if(next_turn, do: opp_in_check?, else: opp_in_check?),
+          in_check?: opp_in_check?,
+          checked_color: if(opp_in_check?, do: opp_color),
+          quiet_plies: quiet_plies,
+          positions: positions,
           captured: new_captured,
           move_count: state.move_count + 1,
           last_move: {from, to},
@@ -177,16 +202,11 @@ defmodule Caissa.Games.Chess do
   end
 
   @impl true
-  def parse_action(%{"type" => "move", "from" => from, "to" => to} = payload)
-      when is_integer(from) and is_integer(to) do
-    promo = parse_promotion_string(Map.get(payload, "promotion"))
-    {:ok, {:move, from, to, promo}}
-  end
-
   def parse_action(%{"from" => from, "to" => to} = payload)
       when is_integer(from) and is_integer(to) do
-    promo = parse_promotion_string(Map.get(payload, "promotion"))
-    {:ok, {:move, from, to, promo}}
+    with {:ok, promo} <- parse_promotion(Map.get(payload, "promotion")) do
+      {:ok, {:move, from, to, promo}}
+    end
   end
 
   def parse_action(_), do: {:error, :invalid_action}
@@ -532,6 +552,14 @@ defmodule Caissa.Games.Chess do
 
   defp extract_player_ids(_), do: []
 
+  @doc """
+  Returns whether moving from `from` to `to` promotes a pawn, so the player must choose a piece.
+  """
+  @spec promotion?(map(), position(), position()) :: boolean()
+  def promotion?(board, from, to) do
+    match?({_color, :pawn}, board[from]) and div(to, 8) in [0, 7]
+  end
+
   defp ensure_ongoing(state) do
     case check_status(state) do
       :ongoing -> :ok
@@ -571,10 +599,27 @@ defmodule Caissa.Games.Chess do
     end
   end
 
-  defp parse_promotion_string("rook"), do: :rook
-  defp parse_promotion_string("bishop"), do: :bishop
-  defp parse_promotion_string("knight"), do: :knight
-  defp parse_promotion_string(_), do: :queen
+  defp parse_promotion(nil), do: {:ok, :queen}
+  defp parse_promotion("queen"), do: {:ok, :queen}
+  defp parse_promotion("rook"), do: {:ok, :rook}
+  defp parse_promotion("bishop"), do: {:ok, :bishop}
+  defp parse_promotion("knight"), do: {:ok, :knight}
+  defp parse_promotion(_), do: {:error, :invalid_promotion}
+
+  # Positions are equal when the same moves are possible, so an en passant square only
+  # counts while a pawn can actually capture there
+  defp position_key(board, color, castling, en_passant, legal_moves) do
+    capturable? =
+      en_passant != nil and
+        Enum.any?(legal_moves, fn {from, targets} ->
+          board[from] == {color, :pawn} and en_passant in targets
+        end)
+
+    # A digest keeps the state small, since it is copied to every viewer
+    {board, color, castling, capturable? && en_passant}
+    |> :erlang.term_to_binary([:deterministic])
+    |> :erlang.md5()
+  end
 
   defp in_bounds?(r, c), do: r in 0..7 and c in 0..7
   defp opposite_color(:white), do: :black

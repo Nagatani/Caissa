@@ -258,3 +258,8 @@ CAISSA_ALLOWED_ORIGINS="https://play.example.com,https://*.trusted.example.com"
 - `picks`: 選んだ人だけを含む、プレイヤー ID と数字の対応。選択中は、他の人の値が `"hidden"` になる
 - `gains` / `scores`: 今回の得点（結果の表示中のみ）と合計点
 - `order`: 参加中のプレイヤー（対局から抜けた人は含まない）
+
+### チェス (`chess`) の補足
+
+- アクション: `{"type": "move", "from": 8, "to": 0, "promotion": "queen"}`。`promotion` は `"queen"` / `"rook"` / `"bishop"` / `"knight"` で、省略するとクイーンになります。それ以外は `{"reason": "invalid_promotion"}` になります。
+- `end_reason`: `"checkmate"` / `"stalemate"` / `"insufficient_material"` / `"threefold_repetition"` / `"fifty_move_rule"` / `null`。同じ局面が3回現れたときと、駒を取らずポーンも動かさない手が双方50手続いたときは、自動で引き分けになります。

@@ -16,6 +16,7 @@ defmodule CaissaWeb.GameBoards do
   attr :player_id, :string, default: nil
   attr :role_mode, :atom, required: true
   attr :selected_square, :integer, default: nil
+  attr :promotion_square, :integer, default: nil
 
   def board(assigns) do
     ~H"""
@@ -30,6 +31,7 @@ defmodule CaissaWeb.GameBoards do
           player_id={@player_id}
           role_mode={@role_mode}
           selected_square={@selected_square}
+          promotion_square={@promotion_square}
         />
       <% ConnectFour -> %>
         <.connect_four_board room={@room} player_id={@player_id} role_mode={@role_mode} />
@@ -215,6 +217,7 @@ defmodule CaissaWeb.GameBoards do
   attr :player_id, :string, default: nil
   attr :role_mode, :atom, required: true
   attr :selected_square, :integer, default: nil
+  attr :promotion_square, :integer, default: nil
 
   def chess_board(assigns) do
     gs = assigns.room.game_state
@@ -242,7 +245,7 @@ defmodule CaissaWeb.GameBoards do
     checked_king_pos =
       if in_check? and is_map(gs) do
         Enum.find_value(gs.board, fn
-          {pos, {c, :king}} when c == gs.current_mark -> pos
+          {pos, {c, :king}} when c == gs.checked_color -> pos
           _ -> nil
         end)
       else
@@ -267,9 +270,42 @@ defmodule CaissaWeb.GameBoards do
       |> assign(:last_from, last_from)
       |> assign(:last_to, last_to)
       |> assign(:captured, captured)
+      |> assign(:end_reason, chess_end_reason(gs))
+      |> assign(:my_color, my_color)
 
     ~H"""
     <div class="w-full flex flex-col items-center space-y-3">
+      <p
+        :if={@end_reason}
+        id="chess-end-reason"
+        class="text-sm font-semibold text-slate-700 dark:text-slate-300"
+      >
+        {@end_reason}
+      </p>
+
+      <div
+        :if={@promotion_square}
+        id="chess-promotion"
+        role="group"
+        aria-label="昇格する駒"
+        class="flex items-center gap-2 rounded-xl border border-indigo-500/40 bg-indigo-50 dark:bg-indigo-950/60 px-3 py-2"
+      >
+        <span class="text-sm font-semibold text-slate-800 dark:text-slate-100">昇格する駒</span>
+        <button
+          :for={{piece, label} <- [queen: "クイーン", rook: "ルーク", bishop: "ビショップ", knight: "ナイト"]}
+          id={"promote-#{piece}"}
+          type="button"
+          phx-click={
+            act(%{type: "move", from: @selected_square, to: @promotion_square, promotion: piece})
+          }
+          aria-label={label}
+          title={label}
+          class="size-11 cursor-pointer rounded-lg border border-slate-300 bg-white text-3xl leading-none text-slate-900 transition-colors hover:border-indigo-500 hover:bg-indigo-100"
+        >
+          {chess_glyph({@my_color, piece})}
+        </button>
+      </div>
+
       <%= if @in_check? and @room.status == :playing do %>
         <div
           id="chess-check-banner"
@@ -368,6 +404,19 @@ defmodule CaissaWeb.GameBoards do
     </div>
     """
   end
+
+  defp chess_end_reason(%{end_reason: reason}) do
+    case reason do
+      :checkmate -> "チェックメイト"
+      :stalemate -> "ステイルメイト（動かせる駒がない）"
+      :insufficient_material -> "駒不足（詰ませられない）"
+      :threefold_repetition -> "千日手（同じ局面が3回）"
+      :fifty_move_rule -> "50手ルール（駒を取らず、ポーンも動かない手が50手続いた）"
+      _ -> nil
+    end
+  end
+
+  defp chess_end_reason(_game_state), do: nil
 
   # --- Connect Four (7x6) ---
 

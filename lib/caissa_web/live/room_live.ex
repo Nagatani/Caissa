@@ -49,7 +49,7 @@ defmodule CaissaWeb.RoomLive do
     |> assign(:room_id, snapshot.room_id)
     |> assign(:player_id, player_id)
     |> assign(:role_mode, role_mode)
-    |> assign(:selected_square, nil)
+    |> clear_selection()
     |> assign_snapshot(snapshot)
   end
 
@@ -106,27 +106,26 @@ defmodule CaissaWeb.RoomLive do
       legal_targets = if selected != nil, do: Map.get(gs.legal_moves, selected, []), else: []
 
       cond do
+        selected != nil and pos in legal_targets and
+            Games.Chess.promotion?(gs.board, selected, pos) ->
+          # The board asks for the piece, then sends the move as a game action
+          {:noreply, assign(socket, :promotion_square, pos)}
+
         selected != nil and pos in legal_targets ->
-          case Manager.perform_action(
-                 socket.assigns.room_id,
-                 socket.assigns.player_id,
-                 {:move, selected, pos}
-               ) do
-            {:ok, snapshot} ->
-              {:noreply, socket |> assign_snapshot(snapshot) |> assign(:selected_square, nil)}
+          result =
+            Manager.perform_action(
+              socket.assigns.room_id,
+              socket.assigns.player_id,
+              {:move, selected, pos}
+            )
 
-            {:error, _reason} ->
-              {:noreply, put_flash(socket, :error, "その手は指せません。")}
-          end
+          {:noreply, apply_result(socket, result)}
 
-        selected == pos ->
-          {:noreply, assign(socket, :selected_square, nil)}
-
-        Map.has_key?(gs.legal_moves, pos) ->
-          {:noreply, assign(socket, :selected_square, pos)}
+        selected != pos and Map.has_key?(gs.legal_moves, pos) ->
+          {:noreply, socket |> clear_selection() |> assign(:selected_square, pos)}
 
         true ->
-          {:noreply, assign(socket, :selected_square, nil)}
+          {:noreply, clear_selection(socket)}
       end
     else
       _ -> {:noreply, socket}
@@ -155,7 +154,7 @@ defmodule CaissaWeb.RoomLive do
   end
 
   defp apply_result(socket, {:ok, snapshot}) do
-    socket |> assign_snapshot(snapshot) |> assign(:selected_square, nil) |> clear_flash()
+    socket |> assign_snapshot(snapshot) |> clear_selection() |> clear_flash()
   end
 
   defp apply_result(socket, {:error, :room_not_found}) do
@@ -166,13 +165,15 @@ defmodule CaissaWeb.RoomLive do
     put_flash(socket, :error, GamePresentation.error_message(reason))
   end
 
+  defp clear_selection(socket), do: assign(socket, selected_square: nil, promotion_square: nil)
+
   @impl true
   def handle_info({:room_updated, snapshot}, socket) do
     {:noreply,
      socket
      |> assign(:role_mode, current_role(socket.assigns, snapshot))
      |> assign_snapshot(snapshot)
-     |> assign(:selected_square, nil)}
+     |> clear_selection()}
   end
 
   @impl true
@@ -473,6 +474,7 @@ defmodule CaissaWeb.RoomLive do
               player_id={@player_id}
               role_mode={@role_mode}
               selected_square={@selected_square}
+              promotion_square={@promotion_square}
             />
 
             <%!-- Rematch / Reset Action --%>

@@ -195,6 +195,12 @@
         border: 1px solid var(--border);
       }
 
+      .room-item a {
+        color: var(--accent-hover);
+        font-size: 0.85rem;
+        white-space: nowrap;
+      }
+
       .room-meta {
         display: flex;
         flex-direction: column;
@@ -615,9 +621,13 @@
         sock.connect();
       }
 
+      // This minimal sample only draws a 3x3 board. For other games, see
+      // https://github.com/Nagatani/Caissa-front-sample
+      const SUPPORTED_GAMES = ["tic_tac_toe"];
+
       function renderGameOptions(games) {
         elGameSelect.innerHTML = "";
-        games.forEach((g) => {
+        games.filter((g) => SUPPORTED_GAMES.includes(g.id)).forEach((g) => {
           const opt = document.createElement("option");
           opt.value = g.id;
           opt.textContent = g.name;
@@ -643,7 +653,7 @@
           const statusMap = { waiting: "待機中", playing: "対戦中", finished: "終了" };
           const playersText =
             room.players.length > 0
-              ? room.players.map((p) => p.name).join(" vs ")
+              ? room.players.map((p) => p.name).join("、")
               : "プレイヤー待機中";
 
           const meta = document.createElement("div");
@@ -665,13 +675,22 @@
           meta.appendChild(titleRow);
           meta.appendChild(detailRow);
 
-          const btn = document.createElement("button");
-          btn.className = room.status === "waiting" ? "btn-primary" : "btn-secondary";
-          btn.textContent = room.status === "waiting" ? "参加する" : "観戦する";
-          btn.addEventListener("click", () => enterRoom(room.room_id));
-
           item.appendChild(meta);
-          item.appendChild(btn);
+
+          if (SUPPORTED_GAMES.includes(room.game_id)) {
+            const btn = document.createElement("button");
+            btn.className = room.status === "waiting" ? "btn-primary" : "btn-secondary";
+            btn.textContent = room.status === "waiting" ? "参加する" : "観戦する";
+            btn.addEventListener("click", () => enterRoom(room.room_id));
+            item.appendChild(btn);
+          } else {
+            const link = document.createElement("a");
+            link.href = `${state.baseUrl}/rooms/${encodeURIComponent(room.room_id)}`;
+            link.target = "_blank";
+            link.rel = "noopener";
+            link.textContent = "Caissa の画面で開く";
+            item.appendChild(link);
+          }
           elRoomsList.appendChild(item);
         });
       }

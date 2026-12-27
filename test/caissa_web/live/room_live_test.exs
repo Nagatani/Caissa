@@ -174,6 +174,47 @@ defmodule CaissaWeb.RoomLiveTest do
     assert has_element?(b, "#timer-reveal")
   end
 
+  test "chess asks which piece to promote to", %{conn: conn} do
+    {:ok, room_id} = Manager.create_room(game_id: "chess")
+    on_exit(fn -> Manager.close_room(room_id) end)
+    {:ok, white, _html} = live(conn, ~p"/rooms/#{room_id}?name=White")
+    {:ok, black, _html} = live(conn, ~p"/rooms/#{room_id}?name=Black")
+
+    # h-pawn captures its way to g8, then promotes on h8: h4 g5 hxg5 a6 g6 a5 gxh7 a4
+    moves = [{55, 39}, {14, 30}, {39, 30}, {8, 16}, {30, 22}, {16, 24}, {22, 15}, {24, 32}]
+
+    for {{from, to}, index} <- Enum.with_index(moves) do
+      view = if rem(index, 2) == 0, do: white, else: black
+      view |> element("#cell-#{from}") |> render_click()
+      view |> element("#cell-#{to}") |> render_click()
+    end
+
+    white |> element("#cell-15") |> render_click()
+    white |> element("#cell-6") |> render_click()
+    assert has_element?(white, "#chess-promotion")
+
+    white |> element("#promote-knight") |> render_click()
+    refute has_element?(white, "#chess-promotion")
+    assert has_element?(black, "#cell-6", "♘")
+  end
+
+  test "chess highlights the king that was checkmated", %{conn: conn} do
+    {:ok, room_id} = Manager.create_room(game_id: "chess")
+    on_exit(fn -> Manager.close_room(room_id) end)
+    {:ok, view, _html} = live(conn, ~p"/rooms/#{room_id}?name=White")
+    {:ok, _black, _html} = live(conn, ~p"/rooms/#{room_id}?name=Black")
+
+    {:ok, %{players: [white, black]}} = Manager.get_room_state(room_id)
+
+    for {player, from, to} <- [{white, 53, 45}, {black, 12, 28}, {white, 54, 38}, {black, 3, 39}] do
+      {:ok, _room} = Manager.perform_action(room_id, player.id, {:move, from, to})
+    end
+
+    assert has_element?(view, "#chess-end-reason", "チェックメイト")
+    assert has_element?(view, "#cell-60.bg-rose-500\\/75")
+    refute has_element?(view, "#cell-4.bg-rose-500\\/75")
+  end
+
   test "redirects to lobby when visiting a nonexistent room", %{conn: conn} do
     assert {:error, {:live_redirect, %{to: "/", flash: %{"error" => _}}}} =
              live(conn, ~p"/rooms/NO-SUCH-ROOM")
