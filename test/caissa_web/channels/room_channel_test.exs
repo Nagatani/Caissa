@@ -12,6 +12,38 @@ defmodule CaissaWeb.RoomChannelTest do
     room_id
   end
 
+  test "four external clients play in turn, and the match goes on after one leaves" do
+    {:ok, room_id} = Manager.create_room(game_id: "color_reversi")
+    on_exit(fn -> Manager.close_room(room_id) end)
+
+    clients =
+      for name <- ~w(A B C D) do
+        {:ok, reply, socket} =
+          UserSocket
+          |> socket(nil, %{})
+          |> subscribe_and_join(RoomChannel, "room:#{room_id}", %{"name" => name})
+
+        {reply.player_id, socket}
+      end
+
+    ids = Enum.map(clients, &elem(&1, 0))
+
+    for {{id, socket}, index} <- Enum.with_index(clients) do
+      {:ok, room} = Manager.get_room_state(room_id)
+      assert Caissa.Games.active_players(room) == [id]
+
+      payload = %{"type" => "place", "position" => hd(room.game_state.valid_moves)}
+      ref = push(socket, "action", payload)
+      next = Enum.at(ids, rem(index + 1, 4))
+      assert_reply ref, :ok, %{room: %{active_players: [^next], timers: [%{name: "turn"}]}}
+    end
+
+    [{_, first} | _] = clients
+    second = Enum.at(ids, 1)
+    ref = push(first, "leave", %{})
+    assert_reply ref, :ok, %{room: %{status: "playing", active_players: [^second]}}
+  end
+
   test "two external channel clients play a full Tic-Tac-Toe match, 3rd spectates, and rematch resets" do
     room_id = create_test_room()
 

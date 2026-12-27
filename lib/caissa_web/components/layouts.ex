@@ -61,7 +61,7 @@ defmodule CaissaWeb.Layouts do
               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors"
             >
               <.icon name="hero-home" class="size-4" />
-              <span>ロビー</span>
+              <span class="whitespace-nowrap">ロビー</span>
             </.link>
             <.theme_toggle />
           </div>

@@ -10,7 +10,8 @@ defmodule Caissa.Games do
     Caissa.Games.TicTacToe,
     Caissa.Games.Reversi,
     Caissa.Games.Chess,
-    Caissa.Games.ConnectFour
+    Caissa.Games.ConnectFour,
+    Caissa.Games.ColorReversi
   ]
 
   @doc """

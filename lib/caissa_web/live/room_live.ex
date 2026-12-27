@@ -2,9 +2,10 @@ defmodule CaissaWeb.RoomLive do
   use CaissaWeb, :live_view
 
   alias Caissa.Games
-  alias Caissa.Games.{Chess, ConnectFour, Reversi}
   alias Caissa.Room.Manager
   alias CaissaWeb.GameBoards
+  alias CaissaWeb.GamePresentation
+  alias CaissaWeb.RoomSerializer
   alias CaissaWeb.Seat
 
   @impl true
@@ -82,58 +83,18 @@ defmodule CaissaWeb.RoomLive do
     {:noreply, socket}
   end
 
+  # Boards send the same JSON payload as external clients (see GameBoards.act/1)
   @impl true
-  def handle_event("place", %{"pos" => pos_str}, socket) do
-    with :player <- socket.assigns.role_mode,
-         {pos, ""} <- Integer.parse(pos_str),
-         {:ok, snapshot} <-
-           Manager.perform_action(socket.assigns.room_id, socket.assigns.player_id, {:place, pos}) do
-      {:noreply, assign_snapshot(socket, snapshot)}
-    else
-      {:error, :not_your_turn} ->
-        {:noreply, put_flash(socket, :error, "相手の手番です。しばらくお待ちください。")}
+  def handle_event("game_action", payload, %{assigns: %{role_mode: :player}} = socket) do
+    result =
+      with {:ok, action} <- RoomSerializer.parse_action(socket.assigns.room.game_module, payload) do
+        Manager.perform_action(socket.assigns.room_id, socket.assigns.player_id, action)
+      end
 
-      {:error, :cell_already_taken} ->
-        {:noreply, put_flash(socket, :error, "そのマスにはすでに駒が置かれています。")}
-
-      {:error, :illegal_move} ->
-        {:noreply, put_flash(socket, :error, "そこには置けません。")}
-
-      {:error, :game_not_started} ->
-        {:noreply, put_flash(socket, :error, "対戦相手が参加するまでお待ちください。")}
-
-      {:error, :game_already_finished} ->
-        {:noreply, put_flash(socket, :info, "この対局はすでに終了しています。")}
-
-      _ ->
-        {:noreply, socket}
-    end
+    {:noreply, apply_result(socket, result)}
   end
 
-  @impl true
-  def handle_event("drop", %{"col" => col_str}, socket) do
-    with :player <- socket.assigns.role_mode,
-         {col, ""} <- Integer.parse(col_str),
-         {:ok, snapshot} <-
-           Manager.perform_action(socket.assigns.room_id, socket.assigns.player_id, {:drop, col}) do
-      {:noreply, assign_snapshot(socket, snapshot)}
-    else
-      {:error, :not_your_turn} ->
-        {:noreply, put_flash(socket, :error, "相手の手番です。しばらくお待ちください。")}
-
-      {:error, :column_full} ->
-        {:noreply, put_flash(socket, :error, "その列はいっぱいです。別の列を選んでください。")}
-
-      {:error, :game_not_started} ->
-        {:noreply, put_flash(socket, :error, "対戦相手が参加するまでお待ちください。")}
-
-      {:error, :game_already_finished} ->
-        {:noreply, put_flash(socket, :info, "この対局はすでに終了しています。")}
-
-      _ ->
-        {:noreply, socket}
-    end
-  end
+  def handle_event("game_action", _payload, socket), do: {:noreply, socket}
 
   @impl true
   def handle_event("select_square", %{"pos" => pos_str}, socket) do
@@ -174,16 +135,8 @@ defmodule CaissaWeb.RoomLive do
 
   @impl true
   def handle_event("start_game", _params, socket) do
-    case Manager.start_game(socket.assigns.room_id, socket.assigns.player_id) do
-      {:ok, snapshot} ->
-        {:noreply, assign_snapshot(socket, snapshot)}
-
-      {:error, :not_enough_players} ->
-        {:noreply, put_flash(socket, :error, "この人数では開始できません。")}
-
-      {:error, _reason} ->
-        {:noreply, put_flash(socket, :error, "対局を開始できませんでした。")}
-    end
+    result = Manager.start_game(socket.assigns.room_id, socket.assigns.player_id)
+    {:noreply, apply_result(socket, result)}
   end
 
   @impl true
@@ -197,29 +150,20 @@ defmodule CaissaWeb.RoomLive do
 
   @impl true
   def handle_event("reset_game", _params, socket) do
-    case Manager.reset_room(socket.assigns.room_id, socket.assigns.player_id) do
-      {:ok, snapshot} ->
-        {:noreply,
-         socket
-         |> assign_snapshot(snapshot)
-         |> assign(:selected_square, nil)
-         |> put_flash(:info, "盤面をリセットしました。新しい対局を開始します！")}
+    result = Manager.reset_room(socket.assigns.room_id, socket.assigns.player_id)
+    {:noreply, apply_result(socket, result)}
+  end
 
-      {:error, :game_not_finished} ->
-        {:noreply, put_flash(socket, :error, "対局中はリセットできません。")}
+  defp apply_result(socket, {:ok, snapshot}) do
+    socket |> assign_snapshot(snapshot) |> assign(:selected_square, nil) |> clear_flash()
+  end
 
-      {:error, :not_a_player} ->
-        {:noreply, put_flash(socket, :error, "観戦中は再戦を開始できません。")}
+  defp apply_result(socket, {:error, :room_not_found}) do
+    redirect_not_found(socket, socket.assigns.room_id)
+  end
 
-      {:error, :not_enough_players} ->
-        {:noreply, put_flash(socket, :error, "再戦に必要な人数が揃っていません。招待URLから参加を待ってください。")}
-
-      {:error, :room_not_found} ->
-        {:noreply, redirect_not_found(socket, socket.assigns.room_id)}
-
-      {:error, _reason} ->
-        {:noreply, put_flash(socket, :error, "対局を開始できませんでした。")}
-    end
+  defp apply_result(socket, {:error, reason}) do
+    put_flash(socket, :error, GamePresentation.error_message(reason))
   end
 
   @impl true
@@ -261,11 +205,7 @@ defmodule CaissaWeb.RoomLive do
     Enum.find(players, &(&1.id == id))
   end
 
-  defp my_turn?(room, player_id) do
-    room.status == :playing and
-      is_map(room.game_state) and
-      room.game_state.current_turn == player_id
-  end
+  defp my_turn?(room, player_id), do: player_id in Games.active_players(room)
 
   defp waiting_message(room, player_id) do
     seated = length(room.players)
@@ -282,45 +222,39 @@ defmodule CaissaWeb.RoomLive do
     end
   end
 
-  defp role_symbol(:x), do: "×"
-  defp role_symbol(:o), do: "○"
-  defp role_symbol(:black), do: "●"
-  defp role_symbol(:white), do: "○"
-  defp role_symbol(:red), do: "赤"
-  defp role_symbol(:yellow), do: "黄"
-  defp role_symbol(:player_1), do: "1"
-  defp role_symbol(:player_2), do: "2"
-  defp role_symbol(_), do: "・"
+  # Nobody can join during a match, so empty seats are only shown outside of one
+  defp seat_count(%{status: :playing, players: players}), do: length(players)
+  defp seat_count(room), do: room.max_players
 
-  defp slot_badge(Chess, 0),
-    do: {"♔", "bg-stone-200 text-slate-900 dark:bg-slate-200 dark:text-slate-900", "先攻 (白)"}
+  defp turn_message(room, player_id) do
+    active = Games.active_players(room)
+    others = Enum.map(List.delete(active, player_id), &player_name(room, &1))
 
-  defp slot_badge(Chess, 1),
-    do: {"♚", "bg-slate-800 text-white dark:bg-slate-950 dark:text-white", "後攻 (黒)"}
-
-  defp slot_badge(Reversi, 0), do: {"●", "bg-slate-900 text-white", "先攻 (黒)"}
-
-  defp slot_badge(Reversi, 1),
-    do: {"○", "bg-white text-slate-900 border border-slate-300", "後攻 (白)"}
-
-  defp slot_badge(ConnectFour, 0), do: {"●", "bg-rose-500 text-white", "先攻 (赤)"}
-  defp slot_badge(ConnectFour, 1), do: {"●", "bg-amber-400 text-slate-900", "後攻 (黄)"}
-
-  defp slot_badge(_mod, 0),
-    do: {"×", "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400", "先攻 (Player 1)"}
-
-  defp slot_badge(_mod, 1),
-    do: {"○", "bg-rose-500/15 text-rose-500 dark:text-rose-400", "後攻 (Player 2)"}
-
-  defp slot_badge(_mod, idx),
-    do: {"#{idx + 1}", "bg-slate-200 text-slate-700", "Player #{idx + 1}"}
-
-  defp current_turn_player(room) do
-    if is_map(room.game_state) and room.game_state.current_turn do
-      player_by_id(room.players, room.game_state.current_turn)
-    else
-      nil
+    cond do
+      player_id in active -> "あなたの番です"
+      match?([_], others) -> "#{hd(others)} さんの番です"
+      others != [] -> "他の#{length(others)}人を待っています"
+      true -> "対局中です"
     end
+  end
+
+  defp player_name(room, player_id) do
+    case player_by_id(room.players, player_id) do
+      nil -> "プレイヤー"
+      player -> player.name
+    end
+  end
+
+  # Standard competition ranking: two players tied for 1st are followed by 3rd
+  defp ranked_groups(rankings) do
+    {groups, _next} =
+      Enum.map_reduce(rankings, 1, fn ids, rank -> {{rank, ids}, rank + length(ids)} end)
+
+    groups
+  end
+
+  defp remaining_ms(expires_at) do
+    max(0, DateTime.diff(expires_at, DateTime.utc_now(), :millisecond))
   end
 
   @impl true
@@ -405,6 +339,32 @@ defmodule CaissaWeb.RoomLive do
             }
           }
         </script>
+        <script :type={Phoenix.LiveView.ColocatedHook} name=".Countdown">
+          export default {
+            mounted() {
+              this.start()
+              this.interval = setInterval(() => this.show(), 250)
+            },
+            updated() {
+              // Other updates re-send the element; only a new deadline restarts the countdown
+              if (this.el.dataset.expiresAt !== this.expiresAt) this.start()
+            },
+            destroyed() {
+              clearInterval(this.interval)
+            },
+            start() {
+              // Count from the server's remaining time, so a wrong device clock does not matter
+              this.expiresAt = this.el.dataset.expiresAt
+              this.endsAt = performance.now() + Number(this.el.dataset.remainingMs)
+              this.show()
+            },
+            show() {
+              const seconds = Math.max(0, Math.ceil((this.endsAt - performance.now()) / 1000))
+              this.el.textContent = `残り${seconds}秒`
+              this.el.classList.toggle("text-rose-600", seconds <= 10)
+            }
+          }
+        </script>
 
         <%!-- Main Arena Grid --%>
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -447,6 +407,27 @@ defmodule CaissaWeb.RoomLive do
                         <.icon name="hero-scale" class="size-5" />
                         <span>引き分けです！</span>
                       </div>
+                    <% {:finished, %{rankings: rankings}} -> %>
+                      <ol
+                        id="game-rankings"
+                        class="rounded-xl bg-emerald-500/10 border border-emerald-500/30 divide-y divide-emerald-500/20 text-sm text-slate-800 dark:text-slate-100"
+                      >
+                        <li
+                          :for={{rank, ids} <- ranked_groups(rankings)}
+                          class={["flex items-baseline gap-3 px-4 py-2.5", rank == 1 && "font-bold"]}
+                        >
+                          <span class="w-8 shrink-0 tabular-nums">{rank}位</span>
+                          <span class="min-w-0 break-words">
+                            {Enum.map_join(ids, "、", &player_name(@room, &1))}
+                          </span>
+                          <span
+                            :if={@player_id in ids}
+                            class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-600 text-white"
+                          >
+                            あなた
+                          </span>
+                        </li>
+                      </ol>
                     <% _ -> %>
                       <div
                         id="game-aborted"
@@ -456,22 +437,32 @@ defmodule CaissaWeb.RoomLive do
                         <span>対局は中断されました</span>
                       </div>
                   <% end %>
-                <% my_turn?(@room, @player_id) -> %>
-                  <div class="flex items-center justify-center gap-2.5 rounded-xl bg-indigo-500/15 border border-indigo-500/30 px-4 py-3 text-sm font-bold text-indigo-800 dark:text-indigo-200">
-                    <span class="size-2.5 rounded-full bg-indigo-500 animate-pulse"></span>
-                    <span>
-                      あなたの番です（{role_symbol(@room.game_state.current_mark)}）— マスを選んでください
-                    </span>
-                  </div>
                 <% true -> %>
-                  <% turn_player = current_turn_player(@room) %>
-                  <div class="flex items-center justify-center gap-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 px-4 py-3 text-sm font-medium text-slate-700 dark:text-slate-300">
-                    <.icon name="hero-clock" class="size-4 text-slate-400" />
-                    <span>
-                      {if(turn_player, do: turn_player.name, else: "相手")} さんの手番です（{role_symbol(
-                        @room.game_state.current_mark
-                      )}）
-                    </span>
+                  <% mine? = my_turn?(@room, @player_id) %>
+                  <div class={[
+                    "flex items-center justify-center gap-2.5 rounded-xl border px-4 py-3 text-sm",
+                    if(mine?,
+                      do:
+                        "bg-indigo-500/15 border-indigo-500/30 font-bold text-indigo-800 dark:text-indigo-200",
+                      else:
+                        "bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 font-medium text-slate-700 dark:text-slate-300"
+                    )
+                  ]}>
+                    <span
+                      :if={mine?}
+                      class="size-2.5 rounded-full bg-indigo-500 animate-pulse motion-reduce:animate-none"
+                    ></span>
+                    <.icon :if={!mine?} name="hero-clock" class="size-4 text-slate-400" />
+                    <span id="turn-message">{turn_message(@room, @player_id)}</span>
+                    <span
+                      :for={{name, expires_at} <- @room.timers}
+                      id={"timer-#{name}"}
+                      phx-hook=".Countdown"
+                      phx-update="ignore"
+                      data-expires-at={DateTime.to_iso8601(expires_at)}
+                      data-remaining-ms={remaining_ms(expires_at)}
+                      class="tabular-nums font-semibold"
+                    ></span>
                   </div>
               <% end %>
             </div>
@@ -509,17 +500,15 @@ defmodule CaissaWeb.RoomLive do
                   <span>参加プレイヤー</span>
                 </h2>
                 <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  {length(@room.players)} / {@room.max_players}
+                  {length(@room.players)} / {seat_count(@room)}
                 </span>
               </div>
 
               <div id="players-list" class="space-y-3">
-                <%= for idx <- 0..(@room.max_players - 1) do %>
+                <%= for idx <- 0..(seat_count(@room) - 1) do %>
                   <% player = Enum.at(@room.players, idx) %>
                   <% is_me = player != nil and player.id == @player_id %>
-                  <% is_turn =
-                    player != nil and @room.status == :playing and is_map(@room.game_state) and
-                      @room.game_state.current_turn == player.id %>
+                  <% is_turn = player != nil and my_turn?(@room, player.id) %>
 
                   <div
                     id={"player-slot-#{idx + 1}"}
@@ -532,13 +521,13 @@ defmodule CaissaWeb.RoomLive do
                       )
                     ]}
                   >
-                    <% {badge_sym, badge_cls, slot_label} = slot_badge(@room.game_module, idx) %>
+                    <% seat = GamePresentation.seat(@room.game_module, idx) %>
                     <div class="flex items-center gap-3 min-w-0">
                       <div class={[
                         "size-10 rounded-xl flex items-center justify-center text-xl font-black shrink-0",
-                        badge_cls
+                        seat.class
                       ]}>
-                        {badge_sym}
+                        {seat.symbol}
                       </div>
                       <div class="min-w-0">
                         <%= if player do %>
@@ -560,14 +549,14 @@ defmodule CaissaWeb.RoomLive do
                             </span>
                           </div>
                           <div class="text-xs text-slate-500 dark:text-slate-400">
-                            {slot_label}
+                            {seat.label}
                           </div>
                         <% else %>
                           <div class="text-sm font-medium text-slate-400 italic">
                             参加待ち…
                           </div>
                           <div class="text-xs text-slate-400">
-                            {slot_label}
+                            {seat.label}
                           </div>
                         <% end %>
                       </div>

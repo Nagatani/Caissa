@@ -29,11 +29,22 @@ defmodule CaissaWeb.LobbyLive do
      |> assign(:client_ip, ClientIP.get(get_connect_info(socket, :x_headers)))
      |> assign(:form, form)
      |> assign(:player_name, "")
-     |> assign(:game_options, Enum.map(games, &{&1.name, &1.id}))
+     |> assign(:game_options, game_options())
      |> assign(:games_metadata, games)
      |> assign(:rooms_count, length(rooms))
      |> stream_configure(:rooms, dom_id: &"room-#{&1.room_id}")
      |> stream(:rooms, rooms)}
+  end
+
+  defp game_options do
+    for game_module <- Games.list_games() do
+      %{id: id, name: name} = Games.metadata(game_module)
+
+      case Games.player_bounds(game_module) do
+        {count, count} -> {"#{name} - #{count}人", id}
+        {min, max} -> {"#{name} - #{min}〜#{max}人", id}
+      end
+    end
   end
 
   @impl true
@@ -130,7 +141,7 @@ defmodule CaissaWeb.LobbyLive do
                 対戦ロビー
               </h1>
               <p class="text-sm text-slate-600 dark:text-slate-400 max-w-xl">
-                新しいルームを作成するか、稼働中のルームへ参加してリアルタイム対戦を始めましょう。URLを別タブで開くだけで即座に2人対戦できます。
+                新しいルームを作成するか、稼働中のルームへ参加してリアルタイム対戦を始めましょう。URLを別タブで開くだけで、すぐに対戦できます。
               </p>
             </div>
             <div class="flex items-center gap-3 self-start sm:self-center">
@@ -271,7 +282,7 @@ defmodule CaissaWeb.LobbyLive do
                     </span>
                     <%= if room.players != [] do %>
                       <span class="truncate">
-                        {Enum.map_join(room.players, " vs ", & &1.name)}
+                        {Enum.map_join(room.players, "、", & &1.name)}
                       </span>
                     <% else %>
                       <span class="italic text-slate-400">プレイヤー待機中</span>
