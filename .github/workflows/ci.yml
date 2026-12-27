@@ -1,4 +1,4 @@
-name: CI & Security Audit
+name: CI, Security Audit & Deploy
 
 on:
   push:
@@ -12,8 +12,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Cancel superseded pull request runs, but never a run on main: it may be deploying
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test_and_audit:
@@ -58,3 +59,42 @@ jobs:
 
       - name: Run test suite
         run: mix test
+
+  # Deploying drops every in-memory game, so skip it when nothing in the release changed.
+  # A separate job, so a docs-only push cannot displace a deploy waiting in deploy-group.
+  release_changes:
+    name: Detect release changes
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Exit 0 = only ignored files changed; anything else (including errors) deploys
+          if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- . \
+            ':(exclude,glob)**/*.md' ':(exclude)docs' ':(exclude)examples' \
+            ':(exclude)test' ':(exclude).github' ':(exclude)LICENSE'; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    name: Deploy to Fly.io
+    needs: [test_and_audit, release_changes]
+    if: needs.release_changes.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    concurrency: deploy-group
+    steps:
+      - uses: actions/checkout@v7
+      - uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # 1.5
+      - run: flyctl deploy --remote-only
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
