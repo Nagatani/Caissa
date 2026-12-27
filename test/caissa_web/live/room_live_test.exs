@@ -215,6 +215,29 @@ defmodule CaissaWeb.RoomLiveTest do
     refute has_element?(view, "#cell-4.bg-rose-500\\/75")
   end
 
+  test "the host adds and removes bots", %{conn: conn} do
+    {:ok, room_id} = Manager.create_room(game_id: "number_pick")
+    on_exit(fn -> Manager.close_room(room_id) end)
+
+    # Before the page connects nobody is seated, so nobody is the host
+    refute conn |> get(~p"/rooms/#{room_id}") |> html_response(200) =~ "add-bot-btn"
+    {:ok, host, _html} = live(conn, ~p"/rooms/#{room_id}?name=Host")
+    {:ok, guest, _html} = live(conn, ~p"/rooms/#{room_id}?name=Guest")
+    refute has_element?(guest, "#add-bot-btn")
+
+    host |> element("#add-bot-btn") |> render_click()
+    assert has_element?(guest, "#player-slot-3", "ボット")
+    refute has_element?(guest, "#remove-bot-3")
+
+    host |> element("#remove-bot-3") |> render_click()
+    refute has_element?(host, "#player-slot-3", "ボット")
+
+    host |> element("#add-bot-btn") |> render_click()
+    host |> element("#start-game-btn") |> render_click()
+    refute has_element?(host, "#add-bot-btn")
+    refute has_element?(host, "#remove-bot-3")
+  end
+
   test "redirects to lobby when visiting a nonexistent room", %{conn: conn} do
     assert {:error, {:live_redirect, %{to: "/", flash: %{"error" => _}}}} =
              live(conn, ~p"/rooms/NO-SUCH-ROOM")

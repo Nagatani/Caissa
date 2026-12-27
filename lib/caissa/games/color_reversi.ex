@@ -120,6 +120,11 @@ defmodule Caissa.Games.ColorReversi do
   end
 
   @impl true
+  def bot_actions(state, _player_id) do
+    Enum.map(state.valid_moves, &{:place, &1})
+  end
+
+  @impl true
   def serialize_state(state) do
     %{
       rows: @size,

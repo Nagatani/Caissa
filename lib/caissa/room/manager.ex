@@ -115,6 +115,30 @@ defmodule Caissa.Room.Manager do
   end
 
   @doc """
+  Fills a seat with a bot. Only the host can do this, and not during a match.
+
+  The match starts right away if this fills the last seat.
+  """
+  @spec add_bot(String.t(), String.t()) :: {:ok, Server.snapshot()} | {:error, atom()}
+  def add_bot(room_id, host_id) when is_binary(room_id) and is_binary(host_id) do
+    with {:ok, pid} <- fetch_room_pid(room_id) do
+      safe_call(fn -> Server.add_bot(pid, host_id) end)
+    end
+  end
+
+  @doc """
+  Removes a bot. Only the host can do this, and not during a match.
+  """
+  @spec remove_bot(String.t(), String.t(), String.t()) ::
+          {:ok, Server.snapshot()} | {:error, atom()}
+  def remove_bot(room_id, host_id, bot_id)
+      when is_binary(room_id) and is_binary(host_id) and is_binary(bot_id) do
+    with {:ok, pid} <- fetch_room_pid(room_id) do
+      safe_call(fn -> Server.remove_bot(pid, host_id, bot_id) end)
+    end
+  end
+
+  @doc """
   Executes a game action for a player in the given room.
   """
   @spec perform_action(String.t(), String.t(), term()) ::

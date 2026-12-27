@@ -7,6 +7,9 @@ config :caissa, CaissaWeb.Endpoint,
   secret_key_base: "jBOvFsT53dZ+90XJfjCFgcq0+Kui7EjrRKB820lMTGgZHoEz3LdL6oo2kxgYwVUE",
   server: false
 
+# Bots act without a pause
+config :caissa, :bot_delay_ms, 0
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 

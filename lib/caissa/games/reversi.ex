@@ -133,6 +133,11 @@ defmodule Caissa.Games.Reversi do
   def check_status(_state), do: :ongoing
 
   @impl true
+  def bot_actions(state, _player_id) do
+    Enum.map(state.valid_moves, &{:place, &1})
+  end
+
+  @impl true
   def serialize_state(state) do
     board_list =
       Enum.map(0..63, fn pos ->

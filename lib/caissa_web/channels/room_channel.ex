@@ -65,6 +65,17 @@ defmodule CaissaWeb.RoomChannel do
     end
   end
 
+  def handle_in("add_bot", _payload, socket) do
+    respond(Manager.add_bot(socket.assigns.room_id, socket.assigns.player_id), socket)
+  end
+
+  def handle_in("remove_bot", %{"player_id" => bot_id}, socket) when is_binary(bot_id) do
+    result = Manager.remove_bot(socket.assigns.room_id, socket.assigns.player_id, bot_id)
+    respond(result, socket)
+  end
+
+  def handle_in("remove_bot", _payload, socket), do: respond({:error, :invalid_params}, socket)
+
   # Gives up the seat; the client keeps receiving updates as a spectator
   def handle_in("leave", _payload, socket) do
     if socket.assigns.role_mode == :player do

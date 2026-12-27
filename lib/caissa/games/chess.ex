@@ -160,6 +160,11 @@ defmodule Caissa.Games.Chess do
   def check_status(_state), do: :ongoing
 
   @impl true
+  def bot_actions(state, _player_id) do
+    for {from, targets} <- state.legal_moves, to <- targets, do: {:move, from, to, :queen}
+  end
+
+  @impl true
   def serialize_state(state) do
     board_list =
       Enum.map(0..63, fn pos ->

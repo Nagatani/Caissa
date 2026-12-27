@@ -14,6 +14,7 @@ defmodule Caissa.Application do
       CaissaWeb.RateLimiter,
       Caissa.Room.Registry,
       Caissa.Room.OwnerRegistry,
+      {DynamicSupervisor, name: Caissa.Room.BotSupervisor},
       Caissa.Room.Supervisor,
       # Start to serve requests, typically the last entry
       CaissaWeb.Endpoint

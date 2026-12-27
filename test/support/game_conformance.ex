@@ -15,6 +15,7 @@ defmodule Caissa.GameConformance do
     * the state can be sent as JSON to every player and to spectators
     * the result is valid, and rankings list every player exactly once
     * someone can act or a timer is running, so the match cannot get stuck
+    * actions offered to bots by `bot_actions/2` are accepted
     * people who are not playing, and malformed actions, are rejected without raising
   """
 
@@ -97,9 +98,24 @@ defmodule Caissa.GameConformance do
       true ->
         player_id = Enum.random(active)
         payload = match.choose.(match.state, player_id)
+        check_bot_actions(match, player_id)
         # Clients send JSON, so check the payload survives the trip
         {:ok, action} = payload |> Jason.encode!() |> Jason.decode!() |> match.game.parse_action()
         apply_transition(match, match.game.handle_action(match.state, player_id, action))
+    end
+  end
+
+  defp check_bot_actions(match, player_id) do
+    if Games.supports_bots?(match.game) do
+      room = %{game_module: match.game, game_state: match.state}
+      actions = match.game.bot_actions(Games.view(room, player_id).game_state, player_id)
+      assert actions != []
+
+      # A sample per step covers many over a match, and keeps large games fast
+      for action <- Enum.take_random(actions, 5) do
+        result = match.game.handle_action(match.state, player_id, action)
+        assert elem(result, 0) == :ok, "#{inspect(action)} was rejected: #{inspect(result)}"
+      end
     end
   end
 

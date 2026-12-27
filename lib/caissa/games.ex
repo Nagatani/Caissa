@@ -95,6 +95,12 @@ defmodule Caissa.Games do
   def active_players(_snapshot), do: []
 
   @doc """
+  Returns whether bots can play the game.
+  """
+  @spec supports_bots?(module()) :: boolean()
+  def supports_bots?(mod), do: implements?(mod, :bot_actions, 2)
+
+  @doc """
   Restricts a room snapshot to what `viewer` may see.
 
   Snapshots from `Caissa.Room.Manager` and PubSub contain the full game state. Apply this

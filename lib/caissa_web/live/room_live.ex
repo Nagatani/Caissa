@@ -139,6 +139,18 @@ defmodule CaissaWeb.RoomLive do
   end
 
   @impl true
+  def handle_event("add_bot", _params, socket) do
+    result = Manager.add_bot(socket.assigns.room_id, socket.assigns.player_id)
+    {:noreply, apply_result(socket, result)}
+  end
+
+  @impl true
+  def handle_event("remove_bot", %{"bot-id" => bot_id}, socket) do
+    result = Manager.remove_bot(socket.assigns.room_id, socket.assigns.player_id, bot_id)
+    {:noreply, apply_result(socket, result)}
+  end
+
+  @impl true
   def handle_event("leave_room", _params, socket) do
     if socket.assigns.role_mode == :player do
       Manager.leave_room(socket.assigns.room_id, socket.assigns.player_id)
@@ -221,6 +233,16 @@ defmodule CaissaWeb.RoomLive do
       true ->
         "対戦相手を待っています（#{seated} / #{room.max_players}人）… 別タブまたは別ブラウザでURLを開いてください"
     end
+  end
+
+  defp can_change_bots?(room, player_id) do
+    # Both are nil before the page connects
+    room.status != :playing and player_id != nil and room.host_id == player_id
+  end
+
+  defp can_add_bot?(room, player_id) do
+    can_change_bots?(room, player_id) and Games.supports_bots?(room.game_module) and
+      Enum.count(room.players, &(&1.presence != :left)) < room.max_players
   end
 
   # Nobody can join during a match, so empty seats are only shown outside of one
@@ -543,6 +565,12 @@ defmodule CaissaWeb.RoomLive do
                               </span>
                             <% end %>
                             <span
+                              :if={player.bot?}
+                              class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+                            >
+                              ボット
+                            </span>
+                            <span
                               :if={player.presence != :connected}
                               id={"player-presence-#{idx + 1}"}
                               class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300"
@@ -569,9 +597,34 @@ defmodule CaissaWeb.RoomLive do
                         手番
                       </span>
                     <% end %>
+                    <button
+                      :if={
+                        player && player.bot? && player.presence != :left &&
+                          can_change_bots?(@room, @player_id)
+                      }
+                      id={"remove-bot-#{idx + 1}"}
+                      type="button"
+                      phx-click="remove_bot"
+                      phx-value-bot-id={player.id}
+                      aria-label={"#{player.name} を外す"}
+                      class="shrink-0 rounded-lg p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-500/10 dark:text-slate-400 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                    >
+                      <.icon name="hero-x-mark" class="size-4" />
+                    </button>
                   </div>
                 <% end %>
               </div>
+
+              <button
+                :if={can_add_bot?(@room, @player_id)}
+                id="add-bot-btn"
+                type="button"
+                phx-click="add_bot"
+                class="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:border-indigo-500 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+              >
+                <.icon name="hero-plus" class="size-4" />
+                <span>ボットを追加</span>
+              </button>
             </div>
 
             <%!-- Engine Info Card --%>
