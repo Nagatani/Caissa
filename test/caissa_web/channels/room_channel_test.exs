@@ -108,6 +108,46 @@ defmodule CaissaWeb.RoomChannelTest do
     refute_push "room_closed", _
   end
 
+  test "host starts, a player leaves, and unknown events are rejected" do
+    room_id = "MULTI-#{System.unique_integer([:positive])}"
+
+    {:ok, ^room_id} =
+      Manager.create_room(room_id: room_id, game_module: Caissa.Support.MultiGame)
+
+    on_exit(fn -> Manager.close_room(room_id) end)
+
+    [{host_id, host}, {_, guest}, {_, _third}] =
+      for name <- ~w(Host Guest Third) do
+        {:ok, reply, socket} =
+          UserSocket
+          |> socket(nil, %{})
+          |> subscribe_and_join(RoomChannel, "room:#{room_id}", %{"name" => name})
+
+        assert reply.room.status == "waiting"
+        {reply.player_id, socket}
+      end
+
+    assert_reply push(guest, "start", %{}), :error, %{reason: "not_host"}
+
+    assert_reply push(host, "start", %{}), :ok, %{
+      room: %{status: "playing", host_id: ^host_id, players: [%{presence: "connected"}, _, _]}
+    }
+
+    {:ok, late, _socket} =
+      UserSocket
+      |> socket(nil, %{})
+      |> subscribe_and_join(RoomChannel, "room:#{room_id}", %{})
+
+    assert late.role_mode == "spectator"
+
+    assert_reply push(guest, "leave", %{}), :ok, %{
+      room: %{status: "playing", players: [_, %{presence: "left"}, _]}
+    }
+
+    assert_reply push(guest, "action", %{}), :error, %{reason: "spectator_cannot_act"}
+    assert_reply push(host, "no_such_event", %{}), :error, %{reason: "unknown_event"}
+  end
+
   test "returns room_not_found when joining nonexistent room" do
     assert {:error, %{reason: "room_not_found"}} =
              UserSocket

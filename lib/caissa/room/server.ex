@@ -1,12 +1,30 @@
 defmodule Caissa.Room.Server do
   @moduledoc """
-  GenServer representing a single game room (`1 room = 1 process`).
+  State machine representing a single game room (`1 room = 1 process`).
 
-  Uses `restart: :transient` so rooms that shut down normally (e.g., due to idle
-  timeout) are not restarted, while unexpected crashes can be recovered by the supervisor.
+  The `:gen_statem` state is the room status:
+
+      :waiting -> :playing -> :finished -> :playing (rematch)
+
+  ## Seats and connections
+
+  A player owns a *seat*; the LiveView or Channel process showing the room is only a
+  *connection* to it. Joining with a `:connection` pid monitors that process. When a
+  seat has no connection left, it is kept for `:disconnect_timeout_ms` so the player can
+  come back after a reload or a network drop. After that the seat is vacated or, during
+  a match, forfeited.
+
+  ## Failures
+
+  Exceptions raised by a game module are caught and returned as `{:error, :game_error}`,
+  leaving the last valid state in place. Rooms are `restart: :temporary`: a restarted
+  room would have lost its match anyway, and restarts count towards the supervisor's
+  limit, which would eventually take unrelated rooms down.
   """
 
-  use GenServer, restart: :transient
+  @behaviour :gen_statem
+
+  require Logger
 
   alias Caissa.Games
   alias Caissa.Room.OwnerRegistry
@@ -14,6 +32,8 @@ defmodule Caissa.Room.Server do
 
   @default_idle_timeout_ms :timer.minutes(30)
   @default_empty_timeout_ms :timer.minutes(5)
+  @default_disconnect_timeout_ms :timer.minutes(1)
+  @call_timeout_ms 5_000
   @pubsub Caissa.PubSub
 
   defstruct [
@@ -23,18 +43,25 @@ defmodule Caissa.Room.Server do
     :created_at,
     :idle_timeout_ms,
     :empty_timeout_ms,
-    :timeout_ref,
+    :disconnect_timeout_ms,
     players: [],
-    status: :waiting,
+    connections: %{},
     game_result: nil
   ]
 
   @type status :: :waiting | :playing | :finished
 
+  @typedoc """
+  `:left` players gave up their seat during or after a match. They stay listed until the
+  next match so results can still show their name.
+  """
+  @type presence :: :connected | :disconnected | :left
+
   @type player :: %{
           id: String.t(),
           name: String.t(),
           role: atom(),
+          presence: presence(),
           joined_at: DateTime.t()
         }
 
@@ -43,42 +70,61 @@ defmodule Caissa.Room.Server do
           game_module: module(),
           game_metadata: map(),
           players: [player()],
+          host_id: String.t() | nil,
+          can_start: boolean(),
           max_players: pos_integer(),
           min_players: pos_integer(),
           game_state: term(),
           status: status(),
-          game_result: Caissa.Game.Behaviour.status() | nil,
+          game_result: Caissa.Game.Behaviour.status() | :aborted | nil,
           created_at: DateTime.t()
         }
 
   # Client API
 
+  def child_spec(opts) do
+    %{id: __MODULE__, start: {__MODULE__, :start_link, [opts]}, restart: :temporary}
+  end
+
   def start_link(opts) when is_list(opts) do
     room_id = Keyword.fetch!(opts, :room_id)
-    GenServer.start_link(__MODULE__, opts, name: RoomRegistry.via_tuple(room_id))
+    :gen_statem.start_link(RoomRegistry.via_tuple(room_id), __MODULE__, opts, [])
   end
 
   @spec get_state(String.t() | pid()) :: snapshot()
-  def get_state(room_or_pid) do
-    GenServer.call(via_or_pid(room_or_pid), :get_state)
+  def get_state(room_or_pid), do: call(room_or_pid, :get_state)
+
+  @doc """
+  Seats a player, or reconnects them if they already have a seat.
+
+  An empty name keeps the current name when reconnecting.
+  """
+  @spec join(String.t() | pid(), %{id: String.t(), name: String.t()}, pid() | nil) ::
+          {:ok, snapshot()} | {:error, atom()}
+  def join(room_or_pid, %{id: _id, name: _name} = player, connection \\ nil) do
+    call(room_or_pid, {:join, player, connection})
   end
 
-  @spec join(String.t() | pid(), %{id: String.t(), name: String.t()}) ::
-          {:ok, snapshot()} | {:error, atom()}
-  def join(room_or_pid, %{id: _id, name: _name} = player) do
-    GenServer.call(via_or_pid(room_or_pid), {:join, player})
-  end
+  @doc """
+  Gives up a seat. During a match this forfeits the game.
+  """
+  @spec leave(String.t() | pid(), String.t()) :: {:ok, snapshot()} | {:error, atom()}
+  def leave(room_or_pid, player_id), do: call(room_or_pid, {:leave, player_id})
+
+  @doc """
+  Starts the match before the room is full. Only the host can do this.
+  """
+  @spec start_game(String.t() | pid(), String.t()) :: {:ok, snapshot()} | {:error, atom()}
+  def start_game(room_or_pid, player_id), do: call(room_or_pid, {:start, player_id})
 
   @spec perform_action(String.t() | pid(), String.t(), term()) ::
           {:ok, snapshot()} | {:error, atom() | String.t()}
   def perform_action(room_or_pid, player_id, action) do
-    GenServer.call(via_or_pid(room_or_pid), {:action, player_id, action})
+    call(room_or_pid, {:action, player_id, action})
   end
 
   @spec reset(String.t() | pid(), String.t()) :: {:ok, snapshot()} | {:error, atom()}
-  def reset(room_or_pid, player_id) do
-    GenServer.call(via_or_pid(room_or_pid), {:reset, player_id})
-  end
+  def reset(room_or_pid, player_id), do: call(room_or_pid, {:reset, player_id})
 
   @doc """
   Returns the internal PubSub topic for a specific room.
@@ -98,221 +144,307 @@ defmodule Caissa.Room.Server do
   @spec lobby_topic() :: String.t()
   def lobby_topic, do: "caissa:lobby"
 
-  # Server Callbacks
+  # State machine callbacks
+
+  @impl true
+  def callback_mode, do: :handle_event_function
 
   @impl true
   def init(opts) do
-    room_id = Keyword.fetch!(opts, :room_id)
-    game_module = Keyword.get(opts, :game_module, Games.default_game())
     idle_timeout_ms = Keyword.get(opts, :idle_timeout_ms, @default_idle_timeout_ms)
-
-    empty_timeout_ms =
-      Keyword.get(
-        opts,
-        :empty_timeout_ms,
-        min_timeout(idle_timeout_ms, @default_empty_timeout_ms)
-      )
-
-    initial_players = Keyword.get(opts, :initial_players, [])
     OwnerRegistry.register(Keyword.get(opts, :owner))
 
-    state = %__MODULE__{
-      room_id: room_id,
-      game_module: game_module,
-      game_state: nil,
-      players: [],
-      status: :waiting,
-      game_result: nil,
+    data = %__MODULE__{
+      room_id: Keyword.fetch!(opts, :room_id),
+      game_module: Keyword.get(opts, :game_module, Games.default_game()),
       created_at: DateTime.utc_now(),
       idle_timeout_ms: idle_timeout_ms,
-      empty_timeout_ms: empty_timeout_ms
+      empty_timeout_ms:
+        Keyword.get(opts, :empty_timeout_ms, default_empty_timeout(idle_timeout_ms)),
+      disconnect_timeout_ms:
+        Keyword.get(opts, :disconnect_timeout_ms, @default_disconnect_timeout_ms)
     }
 
-    state =
-      Enum.reduce(initial_players, state, fn player, acc ->
-        case do_join(acc, player) do
-          {:ok, updated} -> updated
-          {:error, _} -> acc
+    {status, data} =
+      opts
+      |> Keyword.get(:initial_players, [])
+      |> Enum.reduce({:waiting, data}, fn player, {status, data} ->
+        case take_seat(status, data, player) do
+          {:ok, data} -> start_if_full(status, data)
+          {:error, _reason} -> {status, data}
         end
       end)
 
-    state = schedule_idle_timeout(state)
-    broadcast_lobby(state)
-
-    {:ok, state}
+    broadcast_lobby(status, data)
+    {:ok, status, data, [idle_timer(data)]}
   end
 
   @impl true
-  def handle_call(:get_state, _from, state) do
-    {:reply, to_snapshot(state), state}
+  def handle_event({:call, from}, :get_state, status, data) do
+    {:keep_state_and_data, [{:reply, from, to_snapshot(status, data)}]}
   end
 
-  @impl true
-  def handle_call({:join, player}, _from, state) do
-    case do_join(state, player) do
-      {:ok, new_state} ->
-        # Must run on the joined state: an empty room uses the shorter empty_timeout_ms
-        new_state = reset_idle_timeout(new_state)
-        snapshot = to_snapshot(new_state)
-        broadcast_room(new_state.room_id, {:room_updated, snapshot})
-        broadcast_lobby(new_state)
-        {:reply, {:ok, snapshot}, new_state}
+  def handle_event({:call, from}, {:join, player, connection}, status, data) do
+    case take_seat(status, data, player) do
+      {:ok, data} ->
+        {status, data} = start_if_full(status, connect(data, player.id, connection))
+        commit(from, status, data, [{{:timeout, {:seat, player.id}}, :cancel}])
 
       {:error, reason} ->
-        {:reply, {:error, reason}, state}
+        reply_error(from, reason)
     end
   end
 
-  @impl true
-  def handle_call({:action, player_id, action}, _from, %{status: :playing} = state) do
-    case state.game_module.handle_action(state.game_state, player_id, action) do
-      {:ok, new_game_state} ->
-        result = state.game_module.check_status(new_game_state)
-        new_status = if result == :ongoing, do: :playing, else: :finished
-
-        new_state =
-          reset_idle_timeout(%{
-            state
-            | game_state: new_game_state,
-              status: new_status,
-              game_result: result
-          })
-
-        snapshot = to_snapshot(new_state)
-        broadcast_room(new_state.room_id, {:room_updated, snapshot})
-
-        if new_status != state.status do
-          broadcast_lobby(new_state)
-        end
-
-        {:reply, {:ok, snapshot}, new_state}
-
-      {:error, reason} ->
-        {:reply, {:error, reason}, state}
+  def handle_event({:call, from}, {:leave, player_id}, status, data) do
+    if seated?(data, player_id) do
+      {status, data} = vacate_seat(status, data, player_id)
+      commit(from, status, data, [{{:timeout, {:seat, player_id}}, :cancel}])
+    else
+      reply_error(from, :not_a_player)
     end
   end
 
-  @impl true
-  def handle_call({:action, _player_id, _action}, _from, %{status: :waiting} = state) do
-    {:reply, {:error, :game_not_started}, state}
-  end
-
-  @impl true
-  def handle_call({:action, _player_id, _action}, _from, %{status: :finished} = state) do
-    {:reply, {:error, :game_already_finished}, state}
-  end
-
-  @impl true
-  def handle_call({:reset, player_id}, _from, %{status: :finished} = state) do
+  def handle_event({:call, from}, {:start, player_id}, :waiting, data) do
     cond do
-      not Enum.any?(state.players, &(&1.id == player_id)) ->
-        {:reply, {:error, :not_a_player}, state}
-
-      not Games.valid_player_count?(state.game_module, length(state.players)) ->
-        {:reply, {:error, :not_enough_players}, state}
-
-      true ->
-        new_game_state = state.game_module.init_state(%{players: state.players})
-        updated_players = assign_roles(state.players, new_game_state)
-
-        new_state =
-          reset_idle_timeout(%{
-            state
-            | players: updated_players,
-              game_state: new_game_state,
-              status: :playing,
-              game_result: :ongoing
-          })
-
-        snapshot = to_snapshot(new_state)
-        broadcast_room(new_state.room_id, {:room_updated, snapshot})
-        broadcast_lobby(new_state)
-        {:reply, {:ok, snapshot}, new_state}
+      host_id(data) != player_id -> reply_error(from, :not_host)
+      not enough_players?(data) -> reply_error(from, :not_enough_players)
+      true -> begin_match(from, data)
     end
   end
 
-  @impl true
-  def handle_call({:reset, _player_id}, _from, state) do
-    {:reply, {:error, :game_not_finished}, state}
+  def handle_event({:call, from}, {:start, _player_id}, _status, _data) do
+    reply_error(from, :game_already_started)
+  end
+
+  def handle_event({:call, from}, {:reset, player_id}, :finished, data) do
+    cond do
+      not seated?(data, player_id) -> reply_error(from, :not_a_player)
+      not enough_players?(data) -> reply_error(from, :not_enough_players)
+      true -> begin_match(from, data)
+    end
+  end
+
+  def handle_event({:call, from}, {:reset, _player_id}, _status, _data) do
+    reply_error(from, :game_not_finished)
+  end
+
+  def handle_event({:call, from}, {:action, player_id, action}, :playing, data) do
+    with true <- seated?(data, player_id),
+         {:ok, status, data} <-
+           advance_game(data, & &1.handle_action(data.game_state, player_id, action)) do
+      commit(from, status, data, [], lobby?: status != :playing)
+    else
+      false -> reply_error(from, :not_a_player)
+      {:error, reason} -> reply_error(from, reason)
+    end
+  end
+
+  def handle_event({:call, from}, {:action, _player_id, _action}, :waiting, _data) do
+    reply_error(from, :game_not_started)
+  end
+
+  def handle_event({:call, from}, {:action, _player_id, _action}, :finished, _data) do
+    reply_error(from, :game_already_finished)
+  end
+
+  # A connection process ended: keep the seat for a while so the player can come back
+  def handle_event(:info, {:DOWN, ref, :process, _pid, _reason}, status, data) do
+    {player_id, connections} = Map.pop(data.connections, ref)
+    data = %{data | connections: connections}
+
+    if seated?(data, player_id) and player_id not in Map.values(connections) do
+      data = update_player(data, player_id, &%{&1 | presence: :disconnected})
+      broadcast_room(data, {:room_updated, to_snapshot(status, data)})
+      timer = {{:timeout, {:seat, player_id}}, data.disconnect_timeout_ms, :expired}
+      {:keep_state, data, [timer]}
+    else
+      {:keep_state, data}
+    end
+  end
+
+  def handle_event(:info, _message, _status, _data), do: :keep_state_and_data
+
+  def handle_event({:timeout, {:seat, player_id}}, :expired, status, data) do
+    {status, data} = vacate_seat(status, data, player_id)
+    broadcast_room(data, {:room_updated, to_snapshot(status, data)})
+    broadcast_lobby(status, data)
+
+    # Losing a player is not activity, so the idle timer only changes once nobody is left
+    actions = if active_players(data) == [], do: [idle_timer(data)], else: []
+    {:next_state, status, data, actions}
+  end
+
+  def handle_event({:timeout, :idle}, :expired, _status, data) do
+    announce_closed(data)
+    {:stop, :normal}
   end
 
   @impl true
-  def handle_info({:timeout, ref, :idle_timeout}, %{timeout_ref: ref} = state) do
-    Registry.unregister(Caissa.Room.Registry, state.room_id)
-    broadcast_room(state.room_id, {:room_closed, state.room_id})
-    Phoenix.PubSub.broadcast(@pubsub, lobby_topic(), {:room_closed, state.room_id})
-    {:stop, :normal, state}
+  def terminate(reason, _status, data) do
+    unless reason in [:normal, :shutdown], do: announce_closed(data)
+    :ok
   end
 
-  # A timer that fired just before being cancelled is already in the mailbox; ignore it.
-  def handle_info({:timeout, _stale_ref, :idle_timeout}, state) do
-    {:noreply, state}
-  end
+  # Seats
 
-  # Private helpers
-
-  defp via_or_pid(pid) when is_pid(pid), do: pid
-  defp via_or_pid(room_id) when is_binary(room_id), do: RoomRegistry.via_tuple(room_id)
-
-  defp do_join(state, %{id: player_id, name: name}) do
-    {_min, max_players} = Games.player_bounds(state.game_module)
+  # Reconnecting to an existing seat is allowed in every status
+  defp take_seat(status, data, %{id: player_id, name: name}) do
+    {_min, max_players} = Games.player_bounds(data.game_module)
+    active = active_players(data)
 
     cond do
-      Enum.any?(state.players, &(&1.id == player_id)) ->
-        updated_players =
-          Enum.map(state.players, fn p ->
-            if p.id == player_id and is_binary(name) and name != "" do
-              %{p | name: name}
-            else
-              p
-            end
-          end)
+      seated?(data, player_id) ->
+        {:ok, update_player(data, player_id, &%{&1 | name: rename(&1.name, name)})}
 
-        {:ok, %{state | players: updated_players}}
-
-      length(state.players) >= max_players ->
+      length(active) >= max_players ->
         {:error, :room_full}
 
+      status == :playing ->
+        {:error, :game_in_progress}
+
       true ->
-        new_player = %{
+        number = length(active) + 1
+
+        player = %{
           id: player_id,
-          name: normalize_name(name, length(state.players) + 1),
-          role: default_role(length(state.players) + 1),
+          name: rename("Player #{number}", name),
+          role: default_role(number),
+          presence: :connected,
           joined_at: DateTime.utc_now()
         }
 
-        players = state.players ++ [new_player]
-        {:ok, maybe_start_game(%{state | players: players})}
+        {:ok, %{data | players: active ++ [player]}}
     end
   end
 
-  defp maybe_start_game(%{status: :waiting} = state) do
-    if Games.valid_player_count?(state.game_module, length(state.players)) do
-      game_state = state.game_module.init_state(%{players: state.players})
-      players = assign_roles(state.players, game_state)
+  defp vacate_seat(:waiting, data, player_id) do
+    {:waiting, %{data | players: Enum.reject(data.players, &(&1.id == player_id))}}
+  end
 
-      %{
-        state
-        | players: players,
-          game_state: game_state,
-          status: :playing,
-          game_result: :ongoing
-      }
+  defp vacate_seat(:finished, data, player_id) do
+    {:finished, mark_left(data, player_id)}
+  end
+
+  defp vacate_seat(:playing, data, player_id) do
+    data = mark_left(data, player_id)
+    remaining = active_players(data)
+
+    if remaining != [] and Games.implements?(data.game_module, :handle_player_left, 2) do
+      case advance_game(data, & &1.handle_player_left(data.game_state, player_id)) do
+        {:ok, status, data} -> {status, data}
+        {:error, _reason} -> {:finished, %{data | game_result: :aborted}}
+      end
     else
-      state
+      result =
+        case remaining do
+          [winner] -> {:winner, winner.id}
+          _ -> :aborted
+        end
+
+      {:finished, %{data | game_result: result}}
     end
   end
 
-  defp maybe_start_game(state), do: state
+  defp mark_left(data, player_id), do: update_player(data, player_id, &%{&1 | presence: :left})
+
+  defp connect(data, player_id, connection) do
+    data = update_player(data, player_id, &%{&1 | presence: :connected})
+
+    if is_pid(connection) do
+      put_in(data.connections[Process.monitor(connection)], player_id)
+    else
+      data
+    end
+  end
+
+  defp active_players(data), do: Enum.reject(data.players, &(&1.presence == :left))
+  defp seated?(data, player_id), do: Enum.any?(active_players(data), &(&1.id == player_id))
+  defp enough_players?(data), do: valid_count?(data, length(active_players(data)))
+  defp valid_count?(data, count), do: Games.valid_player_count?(data.game_module, count)
+
+  # The longest-seated player, so hosting passes on when the host leaves
+  defp host_id(data) do
+    case active_players(data) do
+      [host | _] -> host.id
+      [] -> nil
+    end
+  end
+
+  defp update_player(data, player_id, fun) do
+    players = Enum.map(data.players, &if(&1.id == player_id, do: fun.(&1), else: &1))
+    %{data | players: players}
+  end
+
+  defp rename(current, name) when is_binary(name) do
+    case String.trim(name) do
+      "" -> current
+      trimmed -> trimmed
+    end
+  end
+
+  defp rename(current, _name), do: current
+
+  # Matches
+
+  defp start_if_full(:waiting, data) do
+    {_min, max_players} = Games.player_bounds(data.game_module)
+
+    with true <- length(data.players) >= max_players,
+         {:ok, data} <- init_game(data) do
+      {:playing, data}
+    else
+      _ -> {:waiting, data}
+    end
+  end
+
+  defp start_if_full(status, data), do: {status, data}
+
+  defp begin_match(from, data) do
+    case init_game(data) do
+      {:ok, data} -> commit(from, :playing, data, [])
+      {:error, reason} -> reply_error(from, reason)
+    end
+  end
+
+  defp init_game(data) do
+    players = active_players(data)
+
+    with {:ok, game_state} <-
+           guard_game(data, fn -> {:ok, data.game_module.init_state(%{players: players})} end) do
+      players = assign_roles(players, game_state)
+      {:ok, %{data | players: players, game_state: game_state, game_result: :ongoing}}
+    end
+  end
+
+  defp advance_game(data, fun) do
+    guard_game(data, fn ->
+      case fun.(data.game_module) do
+        {:ok, game_state} ->
+          result = data.game_module.check_status(game_state)
+          status = if result == :ongoing, do: :playing, else: :finished
+          {:ok, status, %{data | game_state: game_state, game_result: result}}
+
+        {:error, reason} ->
+          {:error, reason}
+      end
+    end)
+  end
+
+  defp guard_game(data, fun) do
+    fun.()
+  catch
+    kind, reason ->
+      Logger.error(
+        "#{inspect(data.game_module)} failed in room #{data.room_id}: " <>
+          Exception.format(kind, reason, __STACKTRACE__)
+      )
+
+      {:error, :game_error}
+  end
 
   defp assign_roles(players, %{marks_by_player: marks_by_player})
        when is_map(marks_by_player) do
-    Enum.map(players, fn player ->
-      case Map.fetch(marks_by_player, player.id) do
-        {:ok, role} -> %{player | role: role}
-        :error -> player
-      end
-    end)
+    Enum.map(players, &%{&1 | role: Map.get(marks_by_player, &1.id, &1.role)})
   end
 
   defp assign_roles(players, _game_state), do: players
@@ -323,63 +455,68 @@ defmodule Caissa.Room.Server do
   defp default_role(4), do: :player_4
   defp default_role(_), do: :player
 
-  defp normalize_name(name, index) when is_binary(name) do
-    trimmed = String.trim(name)
-    if trimmed == "", do: "Player #{index}", else: trimmed
+  # Replies, timers, and broadcasts
+
+  # Publishes a successful change, replies to the caller, and restarts the idle timer
+  defp commit(from, status, data, actions, opts \\ []) do
+    snapshot = to_snapshot(status, data)
+    broadcast_room(data, {:room_updated, snapshot})
+    if Keyword.get(opts, :lobby?, true), do: broadcast_lobby(status, data)
+
+    {:next_state, status, data, [{:reply, from, {:ok, snapshot}}, idle_timer(data) | actions]}
   end
 
-  defp normalize_name(_, index), do: "Player #{index}"
+  defp reply_error(from, reason) do
+    {:keep_state_and_data, [{:reply, from, {:error, reason}}]}
+  end
 
-  defp to_snapshot(state) do
-    {min_players, max_players} = Games.player_bounds(state.game_module)
+  # Setting a named timer replaces the previous one; :infinity cancels it
+  defp idle_timer(data) do
+    ms = if active_players(data) == [], do: data.empty_timeout_ms, else: data.idle_timeout_ms
+    {{:timeout, :idle}, ms, :expired}
+  end
+
+  defp default_empty_timeout(:infinity), do: :infinity
+  defp default_empty_timeout(idle_timeout_ms), do: min(idle_timeout_ms, @default_empty_timeout_ms)
+
+  defp to_snapshot(status, data) do
+    {min_players, max_players} = Games.player_bounds(data.game_module)
 
     %{
-      room_id: state.room_id,
-      game_module: state.game_module,
-      game_metadata: Games.metadata(state.game_module),
-      players: state.players,
+      room_id: data.room_id,
+      game_module: data.game_module,
+      game_metadata: Games.metadata(data.game_module),
+      players: data.players,
+      host_id: host_id(data),
+      can_start: status == :waiting and enough_players?(data),
       min_players: min_players,
       max_players: max_players,
-      game_state: state.game_state,
-      status: state.status,
-      game_result: state.game_result,
-      created_at: state.created_at
+      game_state: data.game_state,
+      status: status,
+      game_result: data.game_result,
+      created_at: data.created_at
     }
   end
 
-  defp schedule_idle_timeout(state) do
-    timeout_ms =
-      if state.players == [] do
-        state.empty_timeout_ms
-      else
-        state.idle_timeout_ms
-      end
-
-    case timeout_ms do
-      :infinity ->
-        state
-
-      ms when is_integer(ms) and ms > 0 ->
-        ref = :erlang.start_timer(ms, self(), :idle_timeout)
-        %{state | timeout_ref: ref}
-    end
+  defp announce_closed(data) do
+    Registry.unregister(RoomRegistry, data.room_id)
+    broadcast_room(data, {:room_closed, data.room_id})
+    Phoenix.PubSub.broadcast(@pubsub, lobby_topic(), {:room_closed, data.room_id})
   end
 
-  defp min_timeout(:infinity, _default), do: :infinity
-  defp min_timeout(ms, default) when is_integer(ms), do: min(ms, default)
-
-  defp reset_idle_timeout(%{timeout_ref: ref} = state) when is_reference(ref) do
-    :erlang.cancel_timer(ref)
-    schedule_idle_timeout(%{state | timeout_ref: nil})
+  defp broadcast_room(data, message) do
+    Phoenix.PubSub.broadcast(@pubsub, room_topic(data.room_id), message)
   end
 
-  defp reset_idle_timeout(state), do: schedule_idle_timeout(state)
-
-  defp broadcast_room(room_id, message) do
-    Phoenix.PubSub.broadcast(@pubsub, room_topic(room_id), message)
+  defp broadcast_lobby(status, data) do
+    message = {:room_updated, to_snapshot(status, data)}
+    Phoenix.PubSub.broadcast(@pubsub, lobby_topic(), message)
   end
 
-  defp broadcast_lobby(state) do
-    Phoenix.PubSub.broadcast(@pubsub, lobby_topic(), {:room_updated, to_snapshot(state)})
+  defp call(room_or_pid, request) do
+    :gen_statem.call(via_or_pid(room_or_pid), request, @call_timeout_ms)
   end
+
+  defp via_or_pid(pid) when is_pid(pid), do: pid
+  defp via_or_pid(room_id) when is_binary(room_id), do: RoomRegistry.via_tuple(room_id)
 end

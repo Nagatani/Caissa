@@ -26,6 +26,7 @@ Caissa では、ルーム管理・プレイヤー管理・PubSub 同期などの
 | `metadata() :: %{id: String.t(), name: String.t(), description: String.t()}` | 任意 | ロビーのゲーム選択やルーム画面の表示名・説明文に使用 |
 | `serialize_state(game_state) :: map()` | 任意 | 外部フロントエンド（REST API / Phoenix Channels）向けに内部状態を JSON 互換マップへ変換 |
 | `parse_action(payload :: map()) :: {:ok, action} \| {:error, reason}` | 任意 | 外部フロントエンドから送られた JSON マップを内部アクションへ変換 |
+| `handle_player_left(game_state, player_id) :: {:ok, game_state}` | 任意 | 対局中に離脱した人を除いて続行する。未実装なら、残り 1 人の勝ちまたは中断になる。**3 人以上のゲームでは実装を推奨** |
 
 ### 実装例（スケルトン: `Caissa.Games.Reversi`）
 
@@ -90,6 +91,8 @@ end
 ### 実装時のポイント
 - **純粋関数として保つ**: ゲームモジュール内ではプロセスや PubSub を意識せず、入力の `game_state` から新しい `game_state` を返す純粋な状態遷移として実装してください。
 - **`marks_by_player` マップ**: `init_state/1` が返すマップに `marks_by_player: %{player_id => role_atom}` を含めると、`Caissa.Room.Server` が自動でプレイヤー構造体の `role` フィールドを更新します。
+- **人数に幅がある場合**: `2..4` のように指定すると、満員で自動開始、最小人数以上ならホストが開始できます。`init_state/1` には実際に参加した人だけが渡されます。
+- **例外を出しても対局は壊れません**: ルームが捕捉して `{:error, :game_error}` を返し、ログに記録します。不正な操作には、例外ではなく `{:error, reason}` を返してください。
 - **アクション形式は自由**: `{:place, pos}`、`{:move, from, to}`、`:pass` など、そのゲームに自然なタプルやマップを定義できます。
 - **エラー理由の設計**: `:not_your_turn`, `:invalid_move`, `:game_already_finished` などの分かりやすいアトム（または日本語メッセージ文字列）を返すと、LiveView 側のフラッシュ表示にそのまま活かせます。
 

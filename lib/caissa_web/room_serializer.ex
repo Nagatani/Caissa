@@ -19,6 +19,8 @@ defmodule CaissaWeb.RoomSerializer do
       status: Atom.to_string(snapshot.status),
       min_players: snapshot.min_players,
       max_players: snapshot.max_players,
+      host_id: snapshot.host_id,
+      can_start: snapshot.can_start,
       players: Enum.map(snapshot.players, &serialize_player/1),
       game_result: serialize_result(snapshot.game_result),
       game_state: serialize_game_state(snapshot.game_module, snapshot.game_state),
@@ -48,7 +50,7 @@ defmodule CaissaWeb.RoomSerializer do
   """
   @spec parse_action(module(), map()) :: {:ok, term()} | {:error, atom() | String.t()}
   def parse_action(game_module, payload) when is_atom(game_module) and is_map(payload) do
-    if function_exported?(game_module, :parse_action, 1) do
+    if Games.implements?(game_module, :parse_action, 1) do
       game_module.parse_action(payload)
     else
       {:ok, payload}
@@ -72,6 +74,7 @@ defmodule CaissaWeb.RoomSerializer do
       id: player.id,
       name: player.name,
       role: Atom.to_string(player.role),
+      presence: Atom.to_string(player.presence),
       joined_at: DateTime.to_iso8601(player.joined_at)
     }
   end
@@ -79,12 +82,13 @@ defmodule CaissaWeb.RoomSerializer do
   defp serialize_result(nil), do: nil
   defp serialize_result(:ongoing), do: %{type: "ongoing"}
   defp serialize_result(:draw), do: %{type: "draw"}
+  defp serialize_result(:aborted), do: %{type: "aborted"}
   defp serialize_result({:winner, winner_id}), do: %{type: "winner", winner_id: winner_id}
 
   defp serialize_game_state(_game_module, nil), do: nil
 
   defp serialize_game_state(game_module, game_state) do
-    if function_exported?(game_module, :serialize_state, 1) do
+    if Games.implements?(game_module, :serialize_state, 1) do
       game_module.serialize_state(game_state)
     else
       game_state

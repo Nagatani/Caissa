@@ -25,7 +25,7 @@ defmodule CaissaWeb.LobbyChannel do
   end
 
   @impl true
-  def handle_in("create_room", params, socket) do
+  def handle_in("create_room", params, socket) when is_map(params) do
     default_game_id = Games.metadata(Games.default_game()).id
     game_id = Map.get(params, "game_id", default_game_id)
 
@@ -43,6 +43,14 @@ defmodule CaissaWeb.LobbyChannel do
       {:error, reason} ->
         {:reply, {:error, %{reason: RoomSerializer.format_error(reason)}}, socket}
     end
+  end
+
+  def handle_in("create_room", _params, socket) do
+    {:reply, {:error, %{reason: "invalid_params"}}, socket}
+  end
+
+  def handle_in(_event, _payload, socket) do
+    {:reply, {:error, %{reason: "unknown_event"}}, socket}
   end
 
   @impl true

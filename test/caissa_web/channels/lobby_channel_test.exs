@@ -14,6 +14,8 @@ defmodule CaissaWeb.LobbyChannelTest do
     assert is_list(reply.games)
     assert is_list(reply.rooms)
 
+    assert_reply push(socket, "no_such_event", %{}), :error, %{reason: "unknown_event"}
+
     ref = push(socket, "create_room", %{"game_id" => "tic_tac_toe"})
     assert_reply ref, :ok, %{room_id: room_id, room: %{status: "waiting"}}
     on_exit(fn -> Manager.close_room(room_id) end)

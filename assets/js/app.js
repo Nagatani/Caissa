@@ -26,9 +26,31 @@ import {hooks as colocatedHooks} from "phoenix-colocated/caissa"
 import topbar from "../vendor/topbar"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
+
+// Seat tokens live in sessionStorage: a reload keeps the seat, while a new tab joins as
+// another player. Only the latest few are kept because they are sent on every connect.
+const SEATS_KEY = "caissa:seats"
+const MAX_SEATS = 5
+const loadSeats = () => {
+  try {
+    return JSON.parse(sessionStorage.getItem(SEATS_KEY)) || {}
+  } catch (_error) {
+    return {}
+  }
+}
+window.addEventListener("phx:seat", ({detail: {room_id, token}}) => {
+  const {[room_id]: _previous, ...others} = loadSeats()
+  const seats = [...Object.entries(others), [room_id, token]].slice(-MAX_SEATS)
+  try {
+    sessionStorage.setItem(SEATS_KEY, JSON.stringify(Object.fromEntries(seats)))
+  } catch (_error) {
+    // Storage may be unavailable; the game still works without seat recovery
+  }
+})
+
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
-  params: {_csrf_token: csrfToken},
+  params: () => ({_csrf_token: csrfToken, seats: loadSeats()}),
   hooks: {...colocatedHooks},
 })
 

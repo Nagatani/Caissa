@@ -51,7 +51,7 @@ defmodule Caissa.Games do
   """
   @spec metadata(module()) :: map()
   def metadata(mod) when is_atom(mod) do
-    if function_exported?(mod, :metadata, 0) do
+    if implements?(mod, :metadata, 0) do
       mod.metadata()
     else
       name = mod |> Module.split() |> List.last()
@@ -62,6 +62,17 @@ defmodule Caissa.Games do
         description: ""
       }
     end
+  end
+
+  @doc """
+  Checks whether a game module defines an optional callback.
+
+  Loads the module first: `function_exported?/3` alone returns `false` for modules that
+  have not been used yet, which is common in development.
+  """
+  @spec implements?(module(), atom(), arity()) :: boolean()
+  def implements?(mod, function, arity) do
+    Code.ensure_loaded?(mod) and function_exported?(mod, function, arity)
   end
 
   @doc """

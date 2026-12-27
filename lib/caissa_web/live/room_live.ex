@@ -4,65 +4,59 @@ defmodule CaissaWeb.RoomLive do
   alias Caissa.Games.{Chess, ConnectFour, Reversi}
   alias Caissa.Room.Manager
   alias CaissaWeb.GameBoards
-
-  @random_titles ~w(Knight Rook Bishop Queen King Pawn Tactician Strategist)
+  alias CaissaWeb.Seat
 
   @impl true
   def mount(%{"id" => room_id} = params, _session, socket) do
-    player_name = resolve_player_name(Map.get(params, "name"))
-
     if connected?(socket) do
-      player_id = generate_player_id()
+      player = Seat.player(room_id, seat_token(socket, room_id), Map.get(params, "name"))
       Manager.subscribe_room(room_id)
 
-      case Manager.join_room(room_id, %{id: player_id, name: player_name}) do
+      case Manager.join_room(room_id, player, connection: self()) do
         {:ok, snapshot} ->
+          token = Seat.sign(room_id, player.id)
+
           {:ok,
            socket
-           |> assign(:page_title, "ルーム #{room_id}")
-           |> assign(:room_id, room_id)
-           |> assign(:player_id, player_id)
-           |> assign(:player_name, player_name)
-           |> assign(:role_mode, :player)
-           |> assign(:selected_square, nil)
-           |> assign(:room, snapshot)}
+           |> assign_room(snapshot, player.id, :player)
+           |> push_event("seat", %{room_id: room_id, token: token})}
 
-        {:error, :room_full} ->
-          case Manager.get_room_state(room_id) do
-            {:ok, snapshot} ->
-              {:ok,
-               socket
-               |> assign(:page_title, "ルーム #{room_id} (観戦)")
-               |> assign(:room_id, room_id)
-               |> assign(:player_id, player_id)
-               |> assign(:player_name, player_name)
-               |> assign(:role_mode, :spectator)
-               |> assign(:selected_square, nil)
-               |> assign(:room, snapshot)}
+        {:error, reason} when reason in [:room_full, :game_in_progress] ->
+          {:ok, mount_viewer(socket, room_id, player.id, :spectator)}
 
-            {:error, :room_not_found} ->
-              {:ok, redirect_not_found(socket, room_id)}
-          end
-
-        {:error, :room_not_found} ->
+        {:error, _reason} ->
           {:ok, redirect_not_found(socket, room_id)}
       end
     else
-      case Manager.get_room_state(room_id) do
-        {:ok, snapshot} ->
-          {:ok,
-           socket
-           |> assign(:page_title, "ルーム #{room_id}")
-           |> assign(:room_id, room_id)
-           |> assign(:player_id, nil)
-           |> assign(:player_name, player_name)
-           |> assign(:role_mode, :connecting)
-           |> assign(:selected_square, nil)
-           |> assign(:room, snapshot)}
+      {:ok, mount_viewer(socket, room_id, nil, :connecting)}
+    end
+  end
 
-        {:error, :room_not_found} ->
-          {:ok, redirect_not_found(socket, room_id)}
-      end
+  defp mount_viewer(socket, room_id, player_id, role_mode) do
+    case Manager.get_room_state(room_id) do
+      {:ok, snapshot} -> assign_room(socket, snapshot, player_id, role_mode)
+      {:error, _reason} -> redirect_not_found(socket, room_id)
+    end
+  end
+
+  defp assign_room(socket, snapshot, player_id, role_mode) do
+    suffix = if role_mode == :spectator, do: " (観戦)", else: ""
+
+    socket
+    |> assign(:page_title, "ルーム #{snapshot.room_id}#{suffix}")
+    |> assign(:room_id, snapshot.room_id)
+    |> assign(:player_id, player_id)
+    |> assign(:role_mode, role_mode)
+    |> assign(:selected_square, nil)
+    |> assign(:room, snapshot)
+  end
+
+  # Tokens are kept per browser tab (see assets/js/app.js), so a reload returns to the
+  # same seat while a second tab still joins as another player
+  defp seat_token(socket, room_id) do
+    case get_connect_params(socket) do
+      %{"seats" => %{^room_id => token}} -> token
+      _ -> nil
     end
   end
 
@@ -170,6 +164,29 @@ defmodule CaissaWeb.RoomLive do
   end
 
   @impl true
+  def handle_event("start_game", _params, socket) do
+    case Manager.start_game(socket.assigns.room_id, socket.assigns.player_id) do
+      {:ok, snapshot} ->
+        {:noreply, assign(socket, :room, snapshot)}
+
+      {:error, :not_enough_players} ->
+        {:noreply, put_flash(socket, :error, "この人数では開始できません。")}
+
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, "対局を開始できませんでした。")}
+    end
+  end
+
+  @impl true
+  def handle_event("leave_room", _params, socket) do
+    if socket.assigns.role_mode == :player do
+      Manager.leave_room(socket.assigns.room_id, socket.assigns.player_id)
+    end
+
+    {:noreply, push_navigate(socket, to: ~p"/")}
+  end
+
+  @impl true
   def handle_event("reset_game", _params, socket) do
     case Manager.reset_room(socket.assigns.room_id, socket.assigns.player_id) do
       {:ok, snapshot} ->
@@ -186,16 +203,23 @@ defmodule CaissaWeb.RoomLive do
         {:noreply, put_flash(socket, :error, "観戦中は再戦を開始できません。")}
 
       {:error, :not_enough_players} ->
-        {:noreply, put_flash(socket, :error, "プレイヤーが揃っていません。")}
+        {:noreply, put_flash(socket, :error, "再戦に必要な人数が揃っていません。招待URLから参加を待ってください。")}
 
       {:error, :room_not_found} ->
         {:noreply, redirect_not_found(socket, socket.assigns.room_id)}
+
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, "対局を開始できませんでした。")}
     end
   end
 
   @impl true
   def handle_info({:room_updated, snapshot}, socket) do
-    {:noreply, socket |> assign(:room, snapshot) |> assign(:selected_square, nil)}
+    {:noreply,
+     socket
+     |> assign(:room, snapshot)
+     |> assign(:role_mode, current_role(socket.assigns, snapshot))
+     |> assign(:selected_square, nil)}
   end
 
   @impl true
@@ -208,25 +232,20 @@ defmodule CaissaWeb.RoomLive do
 
   # View helpers
 
+  # The same seat can be given up from another connection
+  defp current_role(%{role_mode: :player, player_id: player_id}, snapshot) do
+    case player_by_id(snapshot.players, player_id) do
+      %{presence: presence} when presence != :left -> :player
+      _ -> :spectator
+    end
+  end
+
+  defp current_role(%{role_mode: role_mode}, _snapshot), do: role_mode
+
   defp redirect_not_found(socket, room_id) do
     socket
     |> put_flash(:error, "ルーム #{room_id} は見つかりませんでした。")
     |> push_navigate(to: ~p"/")
-  end
-
-  defp generate_player_id do
-    "p_" <> Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
-  end
-
-  defp resolve_player_name(name) when is_binary(name) do
-    trimmed = String.trim(name)
-    if trimmed == "", do: generate_random_name(), else: String.slice(trimmed, 0, 24)
-  end
-
-  defp resolve_player_name(_), do: generate_random_name()
-
-  defp generate_random_name do
-    "#{Enum.random(@random_titles)}-#{Enum.random(10..99)}"
   end
 
   defp player_by_id(players, id) do
@@ -237,6 +256,21 @@ defmodule CaissaWeb.RoomLive do
     room.status == :playing and
       is_map(room.game_state) and
       room.game_state.current_turn == player_id
+  end
+
+  defp waiting_message(room, player_id) do
+    seated = length(room.players)
+
+    cond do
+      room.can_start and room.host_id == player_id ->
+        "このまま開始するか、参加を待てます（#{seated} / #{room.max_players}人）"
+
+      room.can_start ->
+        "ホストの開始を待っています（#{seated} / #{room.max_players}人）"
+
+      true ->
+        "対戦相手を待っています（#{seated} / #{room.max_players}人）… 別タブまたは別ブラウザでURLを開いてください"
+    end
   end
 
   defp role_symbol(:x), do: "×"
@@ -329,6 +363,17 @@ defmodule CaissaWeb.RoomLive do
               <.icon name="hero-link" class="size-4" />
               <span data-copy-label>招待URLをコピー</span>
             </button>
+            <button
+              :if={@role_mode == :player}
+              id="leave-room-btn"
+              type="button"
+              phx-click="leave_room"
+              data-confirm={@room.status == :playing && "対局中に退出すると棄権になります。退出しますか？"}
+              class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+            >
+              <.icon name="hero-arrow-right-start-on-rectangle" class="size-4" />
+              <span>退出する</span>
+            </button>
           </div>
         </div>
 
@@ -362,8 +407,20 @@ defmodule CaissaWeb.RoomLive do
                 <% @room.status == :waiting -> %>
                   <div class="flex items-center justify-center gap-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 px-4 py-3 text-sm font-medium text-amber-800 dark:text-amber-200">
                     <span class="size-2.5 rounded-full bg-amber-500 animate-ping"></span>
-                    <span>対戦相手を待っています… 別タブまたは別ブラウザでURLを開いてください</span>
+                    <span>
+                      {waiting_message(@room, @player_id)}
+                    </span>
                   </div>
+                  <button
+                    :if={@room.can_start and @room.host_id == @player_id}
+                    id="start-game-btn"
+                    type="button"
+                    phx-click="start_game"
+                    class="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-600/25 transition cursor-pointer"
+                  >
+                    <.icon name="hero-play-solid" class="size-4" />
+                    <span>{length(@room.players)}人で開始する</span>
+                  </button>
                 <% @room.status == :finished -> %>
                   <%= case @room.game_result do %>
                     <% {:winner, winner_id} -> %>
@@ -380,6 +437,14 @@ defmodule CaissaWeb.RoomLive do
                       <div class="flex items-center justify-center gap-2.5 rounded-xl bg-slate-500/15 border border-slate-500/30 px-4 py-3 text-base font-bold text-slate-700 dark:text-slate-200">
                         <.icon name="hero-scale" class="size-5" />
                         <span>引き分けです！</span>
+                      </div>
+                    <% _ -> %>
+                      <div
+                        id="game-aborted"
+                        class="flex items-center justify-center gap-2.5 rounded-xl bg-slate-500/15 border border-slate-500/30 px-4 py-3 text-base font-bold text-slate-700 dark:text-slate-200"
+                      >
+                        <.icon name="hero-no-symbol" class="size-5" />
+                        <span>対局は中断されました</span>
                       </div>
                   <% end %>
                 <% my_turn?(@room, @player_id) -> %>
@@ -477,6 +542,13 @@ defmodule CaissaWeb.RoomLive do
                                 あなた
                               </span>
                             <% end %>
+                            <span
+                              :if={player.presence != :connected}
+                              id={"player-presence-#{idx + 1}"}
+                              class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                            >
+                              {if(player.presence == :left, do: "退出", else: "再接続待ち")}
+                            </span>
                           </div>
                           <div class="text-xs text-slate-500 dark:text-slate-400">
                             {slot_label}

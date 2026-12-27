@@ -58,5 +58,17 @@ defmodule Caissa.Game.Behaviour do
   """
   @callback parse_action(payload :: map()) :: {:ok, action()} | {:error, atom() | String.t()}
 
-  @optional_callbacks [metadata: 0, serialize_state: 1, parse_action: 1]
+  @doc """
+  Optional callback invoked when a player leaves during a match, or does not reconnect
+  in time. At least one other player is still seated.
+
+  Return the state in which the remaining players carry on (e.g. skip the player's
+  turns). `check_status/1` runs afterwards, so the game can also end here.
+
+  Without this callback the match ends: the last remaining player wins, or the result is
+  `:aborted` when two or more remain.
+  """
+  @callback handle_player_left(game_state(), player_id()) :: {:ok, game_state()}
+
+  @optional_callbacks [metadata: 0, serialize_state: 1, parse_action: 1, handle_player_left: 2]
 end
