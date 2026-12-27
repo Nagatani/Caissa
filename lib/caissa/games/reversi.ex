@@ -11,6 +11,8 @@ defmodule Caissa.Games.Reversi do
 
   @behaviour Caissa.Game.Behaviour
 
+  alias Caissa.Game.Helpers
+
   @directions [
     {-1, -1},
     {-1, 0},
@@ -39,7 +41,7 @@ defmodule Caissa.Games.Reversi do
 
   @impl true
   def init_state(options \\ %{}) do
-    player_ids = extract_player_ids(Map.get(options, :players, []))
+    player_ids = Helpers.player_ids(options)
     p1 = Enum.at(player_ids, 0)
     p2 = Enum.at(player_ids, 1)
 
@@ -228,16 +230,6 @@ defmodule Caissa.Games.Reversi do
       true -> {nil, true}
     end
   end
-
-  defp extract_player_ids(players) when is_list(players) do
-    Enum.map(players, fn
-      %{id: id} -> id
-      id when is_binary(id) -> id
-      _ -> nil
-    end)
-  end
-
-  defp extract_player_ids(_), do: []
 
   defp ensure_ongoing(state) do
     case check_status(state) do

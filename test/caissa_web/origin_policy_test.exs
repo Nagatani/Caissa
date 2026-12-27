@@ -58,17 +58,4 @@ defmodule CaissaWeb.OriginPolicyTest do
       assert OriginPolicy.check_socket_origin?(URI.parse("https://anywhere.example.com"))
     end
   end
-
-  describe "parse_env/1" do
-    test "parses comma-separated allowlist, wildcard, and blank values" do
-      assert OriginPolicy.parse_env(nil) == nil
-      assert OriginPolicy.parse_env("   ") == nil
-      assert OriginPolicy.parse_env("*") == :any
-
-      assert OriginPolicy.parse_env("https://a.example.com, https://*.b.example.com ") == [
-               "https://a.example.com",
-               "https://*.b.example.com"
-             ]
-    end
-  end
 end

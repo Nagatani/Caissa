@@ -20,6 +20,8 @@ defmodule Caissa.Games.NumberPick do
 
   @behaviour Caissa.Game.Behaviour
 
+  alias Caissa.Game.Helpers
+
   @rounds 5
   @round_ms :timer.seconds(20)
   @reveal_ms :timer.seconds(5)
@@ -38,10 +40,7 @@ defmodule Caissa.Games.NumberPick do
 
   @impl true
   def init_state(options) do
-    order =
-      Enum.map(options.players, fn player ->
-        if is_map(player), do: player.id, else: player
-      end)
+    order = Helpers.player_ids(options)
 
     state = %{
       phase: :picking,
@@ -123,13 +122,7 @@ defmodule Caissa.Games.NumberPick do
 
   @impl true
   def check_status(%{phase: :over} = state) do
-    ranked =
-      state.order
-      |> Enum.group_by(&state.scores[&1])
-      |> Enum.sort(:desc)
-      |> Enum.map(fn {_score, player_ids} -> player_ids end)
-
-    {:finished, %{rankings: ranked ++ Enum.map(state.left, &[&1])}}
+    Helpers.rank_by_score(state.order, state.scores, state.left)
   end
 
   def check_status(_state), do: :ongoing

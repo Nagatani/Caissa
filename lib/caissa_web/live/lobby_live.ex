@@ -31,7 +31,7 @@ defmodule CaissaWeb.LobbyLive do
      |> assign(:player_name, "")
      |> assign(:game_options, game_options())
      |> assign(:games_metadata, games)
-     |> assign(:rooms_count, length(rooms))
+     |> assign(:room_ids, MapSet.new(rooms, & &1.room_id))
      |> stream_configure(:rooms, dom_id: &"room-#{&1.room_id}")
      |> stream(:rooms, rooms)}
   end
@@ -93,22 +93,26 @@ defmodule CaissaWeb.LobbyLive do
     {:noreply, push_navigate(socket, to: ~p"/rooms/#{room_id}?#{%{name: player_name}}")}
   end
 
+  # Apply the change from the message itself; asking every room again on each update would
+  # cost (viewers x rooms) calls
   @impl true
-  def handle_info({:room_updated, _snapshot}, socket) do
-    {:noreply, refresh_rooms(socket)}
+  def handle_info({:room_updated, %{room_id: room_id} = room}, socket) do
+    if MapSet.member?(socket.assigns.room_ids, room_id) do
+      {:noreply, stream_insert(socket, :rooms, room)}
+    else
+      {:noreply,
+       socket
+       |> assign(:room_ids, MapSet.put(socket.assigns.room_ids, room_id))
+       |> stream_insert(:rooms, room, at: 0)}
+    end
   end
 
   @impl true
-  def handle_info({:room_closed, _room_id}, socket) do
-    {:noreply, refresh_rooms(socket)}
-  end
-
-  defp refresh_rooms(socket) do
-    rooms = Manager.list_rooms()
-
-    socket
-    |> assign(:rooms_count, length(rooms))
-    |> stream(:rooms, rooms, reset: true)
+  def handle_info({:room_closed, room_id}, socket) do
+    {:noreply,
+     socket
+     |> assign(:room_ids, MapSet.delete(socket.assigns.room_ids, room_id))
+     |> stream_delete_by_dom_id(:rooms, "room-#{room_id}")}
   end
 
   defp status_badge_classes(:waiting),
@@ -153,7 +157,7 @@ defmodule CaissaWeb.LobbyLive do
                   id="active-rooms-count"
                   class="text-2xl font-bold text-slate-900 dark:text-white tabular-nums"
                 >
-                  {@rooms_count}
+                  {MapSet.size(@room_ids)}
                 </div>
               </div>
             </div>
