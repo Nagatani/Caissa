@@ -17,7 +17,7 @@ defmodule CaissaWeb.RoomLiveTest do
 
     # Player 1 opens room
     {:ok, view1, _html} = live(conn, ~p"/rooms/#{room_id}?name=Alice")
-    assert has_element?(view1, "#tic-tac-toe-board")
+    assert has_element?(view1, "#board-waiting")
     assert has_element?(view1, "#room-id-badge")
     assert has_element?(view1, "#player-slot-1", "Alice")
 

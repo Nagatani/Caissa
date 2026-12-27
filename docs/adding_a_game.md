@@ -1,29 +1,31 @@
-# 新しいボードゲームの追加ガイド
+# ゲーム作りのガイド
 
-Caissa では、ルーム管理・プレイヤー管理・PubSub 同期などの共通処理が `Caissa.Room.*` に集約されています。新しいターン制ボードゲーム（オセロ、四目並べ、チェスなど）を追加する際は、以下の 4 ステップでプラグイン的に組み込むことができます。
+ゲームを作るときに使える機能の一覧です。初めての場合は、先に [はじめてのゲーム作り（30分）](tutorial.md) を読んでください。
 
-## 全体フロー
+## 全体像
 
-1. **`Caissa.Game.Behaviour` を実装したゲームモジュールを作成**（`lib/caissa/games/<your_game>.ex`）
-2. **ゲームレジストリに登録**（`lib/caissa/games.ex`）
-3. **ゲームロジック単体のユニットテストを作成・実行**（`test/caissa/games/<your_game>_test.exs`）
-4. **LiveView UI に盤面表示と操作イベントを追加**（`lib/caissa_web/live/room_live.ex` 等）
+1つのゲームは、1つのフォルダにまとまっています。
 
----
+| ファイル | 役割 |
+| --- | --- |
+| `lib/my_games/<名前>/game.ex` | ルール（`Caissa.Game.Behaviour`） |
+| `lib/my_games/<名前>/board.ex` | ブラウザの盤面（`CaissaWeb.GameBoard`）。外部クライアント専用なら不要 |
+| `test/my_games/<名前>_test.exs` | 自動テスト |
+| `config/games.exs` | ゲームの一覧。ここにモジュール名を1行書く |
 
-## Step 1: `Caissa.Game.Behaviour` を実装する
-
-`lib/caissa/games/` ディレクトリ配下に新しいモジュールを作成し、`@behaviour Caissa.Game.Behaviour` を宣言します。
-
-### 雛形から始める
+次のコマンドが、すべてを作成・登録します。作った直後から遊べます。
 
 ```bash
 mix caissa.gen.game treasure_hunt --players 2..4
 ```
 
-制限時間・途中離脱・順位に対応した、すぐ動くゲームとテストを作ります。例のルールを自分のものに書き換えてください。
+同梱のゲームは `lib/caissa/games/` に同じ構成で入っています。
 
-### 実装が必要なコールバック
+---
+
+## ルール（`game.ex`）
+
+### コールバック
 
 | コールバック | 必須 | 説明 |
 | --- | --- | --- |
@@ -33,73 +35,13 @@ mix caissa.gen.game treasure_hunt --players 2..4
 | `check_status(game_state)` | 必須 | `:ongoing`、`{:winner, player_id}`、`:draw`、`{:finished, %{rankings: [[player_id]]}}` のいずれかを返す |
 | `metadata() :: %{id: String.t(), name: String.t(), description: String.t()}` | 任意 | ロビーのゲーム選択やルーム画面の表示名・説明文に使用 |
 | `serialize_state(game_state) :: map()` | 任意 | 外部フロントエンド（REST API / Phoenix Channels）向けに内部状態を JSON 互換マップへ変換 |
-| `parse_action(payload :: map()) :: {:ok, action} \| {:error, reason}` | 任意 | 外部フロントエンドから送られた JSON マップを内部アクションへ変換 |
+| `parse_action(payload :: map()) :: {:ok, action} \| {:error, reason}` | 任意 | 盤面や外部フロントエンドから送られた JSON マップを内部アクションへ変換。書かない場合はマップのまま `handle_action/3` に渡る |
 | `handle_player_left(game_state, player_id) :: {:ok, game_state}` | 任意 | 対局中に離脱した人を除いて続行する。未実装なら、残り 1 人の勝ちまたは中断になる。**3 人以上のゲームでは実装を推奨** |
 | `handle_timeout(game_state, timer_name)` | 任意 | 自分で開始したタイマーが切れたときの処理。タイマーを使うゲームでは必須 |
 | `active_players(game_state) :: [player_id]` | 任意 | 今操作できる人（表示用）。未実装なら `current_turn` を使う |
 | `bot_actions(game_state, player_id) :: [action]` | 任意 | ボットが選べる手の一覧（1 つ以上）。実装すると、ホストがボットを追加できる。ボットはこの中からランダムに選ぶため、良い手だけを返せば強くなる。渡される状態は `view_state/2` を通したもの |
 | `disconnect_policy() :: :forfeit \| :bot` | 任意 | 対局中に切断した人が時間内に戻らないときの扱い。`:forfeit`（デフォルト）は棄権、`:bot` は本人が戻るまでボットが代打する。`:bot` には `bot_actions/2` も必要。自分で退出した場合は常に棄権 |
 | `view_state(game_state, viewer) :: game_state` | 任意 | 他人の手札など、`viewer`（プレイヤー ID または `:spectator`）に見せない情報を隠す |
-
-### 実装例（スケルトン: `Caissa.Games.Reversi`）
-
-```elixir
-defmodule Caissa.Games.Reversi do
-  @behaviour Caissa.Game.Behaviour
-
-  @impl true
-  def metadata do
-    %{
-      id: "reversi",
-      name: "Reversi (オセロ)",
-      description: "8×8の盤面で相手の石を挟んで裏返す対戦ゲーム"
-    }
-  end
-
-  @impl true
-  def valid_players_count, do: 2..2
-
-  @impl true
-  def init_state(options \\ %{}) do
-    # Room.Server からは %{players: [%{id: ..., name: ...}, ...]} が渡される。
-    # ユニットテストのしやすさのため、文字列 ID のリストも受け取れるようにすると便利です。
-    player_ids =
-      options
-      |> Map.get(:players, [])
-      |> Enum.map(fn
-        %{id: id} -> id
-        id when is_binary(id) -> id
-      end)
-
-    p1 = Enum.at(player_ids, 0)
-    p2 = Enum.at(player_ids, 1)
-
-    %{
-      board: initial_board(),
-      players: %{black: p1, white: p2},
-      # marks_by_player を持たせると Room.Server が各プレイヤーの role を自動設定します
-      marks_by_player: %{p1 => :black, p2 => :white},
-      current_turn: p1,
-      winner: nil
-    }
-  end
-
-  @impl true
-  def handle_action(state, player_id, {:place, row, col}) do
-    with :ok <- ensure_ongoing(state),
-         :ok <- ensure_players_turn(state, player_id),
-         {:ok, new_board} <- apply_move(state.board, state.marks_by_player[player_id], row, col) do
-      {:ok, advance_turn(%{state | board: new_board})}
-    end
-  end
-
-  def handle_action(_state, _player_id, _action), do: {:error, :invalid_action}
-
-  @impl true
-  def check_status(%{winner: winner}) when is_binary(winner), do: {:winner, winner}
-  def check_status(state), do: if(board_full_or_no_moves?(state), do: :draw, else: :ongoing)
-end
-```
 
 ### 順位・制限時間・同時手番・非公開情報
 
@@ -127,76 +69,53 @@ def handle_timeout(state, :turn), do: {:ok, skip_turn(state), [{:timer, :turn, 3
 
 **非公開情報**は `view_state/2` で隠します。返す状態は、元の状態と同じ形にしてください。この結果だけが LiveView・Channels・REST に渡ります。
 
-組み合わせた実例は [`Caissa.Games.NumberPick`](../lib/caissa/games/number_pick.ex) です。
+組み合わせた実例は [`Caissa.Games.NumberPick`](../lib/caissa/games/number_pick/game.ex) です。
 
-3人以上・制限時間・離脱・順位の実例は [`Caissa.Games.ColorReversi`](../lib/caissa/games/color_reversi.ex) を参照してください。
+3人以上・制限時間・離脱・順位の実例は [`Caissa.Games.ColorReversi`](../lib/caissa/games/color_reversi/game.ex) を参照してください。
 
 ### 実装時のポイント
 
-- **補助関数**: [`Caissa.Game.Helpers`](../lib/caissa/game/helpers.ex) に、参加者 ID の取り出し（`player_ids/1`）、手番の巡回（`next_player/2`）、得点からの順位付け（`rank_by_score/3`）があります。- **純粋関数として保つ**: ゲームモジュール内ではプロセスや PubSub を意識せず、入力の `game_state` から新しい `game_state` を返す純粋な状態遷移として実装してください。
+- **補助関数**: [`Caissa.Game.Helpers`](../lib/caissa/game/helpers.ex) に、参加者 ID の取り出し（`player_ids/1`）、手番の巡回（`next_player/2`）、得点からの順位付け（`rank_by_score/3`）があります。
+- **純粋関数として保つ**: ゲームモジュール内ではプロセスや PubSub を意識せず、入力の `game_state` から新しい `game_state` を返す純粋な状態遷移として実装してください。
 - **`marks_by_player` マップ**: `init_state/1` が返すマップに `marks_by_player: %{player_id => role_atom}` を含めると、`Caissa.Room.Server` が自動でプレイヤー構造体の `role` フィールドを更新します。
 - **人数に幅がある場合**: `2..4` のように指定すると、満員で自動開始、最小人数以上ならホストが開始できます。`init_state/1` には実際に参加した人だけが渡されます。
 - **例外を出しても対局は壊れません**: ルームが捕捉して `{:error, :game_error}` を返し、ログに記録します。不正な操作には、例外ではなく `{:error, reason}` を返してください。
 - **アクション形式は自由**: `{:place, pos}`、`{:move, from, to}`、`:pass` など、そのゲームに自然なタプルやマップを定義できます。
-- **エラー理由の設計**: `:not_your_turn`, `:invalid_move`, `:game_already_finished` などの分かりやすいアトム（または日本語メッセージ文字列）を返すと、LiveView 側のフラッシュ表示にそのまま活かせます。
+- **エラー理由の設計**: `:already_dug` のような分かりやすいアトムを返し、画面に出す文言は盤面の `error_messages/0` に書きます。文字列を返すと、そのまま表示されます。
 
-リファレンス実装として `lib/caissa/games/tic_tac_toe.ex` もあわせて参照してください。
+最も短い実装は [`Caissa.Games.TicTacToe`](../lib/caissa/games/tic_tac_toe/game.ex) です。
 
 ---
 
-## Step 2: `Caissa.Games` に登録する
+## 盤面（`board.ex`）
 
-`lib/caissa/games.ex` の `@games` リストに新しいモジュールを追加します。
+`MyGames.TreasureHunt` の盤面は `MyGames.TreasureHunt.Board` です。名前で見つけるため、登録は要りません。
 
-```elixir
-@games [
-  Caissa.Games.TicTacToe,
-  Caissa.Games.Reversi
-]
+| コールバック | 必須 | 説明 |
+| --- | --- | --- |
+| `board(assigns)` | 必須 | 盤面を描く。対局が始まってから呼ばれる |
+| `seats() :: [{記号, CSSクラス, 名前}]` | 任意 | 参加した順の席の見た目。色だけに頼らず、記号でも区別できるようにする |
+| `error_messages() :: %{atom => 文言}` | 任意 | ゲーム独自のエラー理由の文言 |
+
+`board/1` では `@game`、`@can_act?`、`@player_id`、`@room`、`@ui` が使えます。内容は [`CaissaWeb.GameBoard`](../lib/caissa_web/game_board.ex) を参照してください。
+
+```heex
+<button phx-click={act(%{type: "place", position: pos})} disabled={!@can_act?}>
 ```
 
-これだけで以下が自動的に有効になります：
-- ロビー画面（`CaissaWeb.LobbyLive`）の「ゲーム種別」セレクトボックスに新しいゲームが表示される
-- `Caissa.Games.fetch_module("reversi")` で安全にモジュール解決できる（ユーザー入力を `String.to_atom/1` せずに安全に変換）
-- `Caissa.Room.Manager.create_room(game_id: "reversi")` でルームを生成できる
+- **操作**は `act/1` で送ります。外部クライアントが送る JSON と同じ内容で、`parse_action/1` を通って `handle_action/3` に渡ります。
+- **選択中の駒など、見ている人だけの状態**は `set_ui/1` で覚え、`@ui["キー"]` で読みます。操作が成功したときと、操作できない間は空に戻ります。ブラウザから届く値なので、存在しない駒などが入っていても例外が出ないように書いてください。
+- グリッドのマスが文字の大きさで縦に伸びないよう、グリッドに `grid-rows-*`、各マスに `min-h-0 overflow-hidden` を指定してください。
+
+手番の案内、残り時間、順位表、参加者欄、開始・退出・再戦のボタンは共通で表示されます。
 
 ---
 
-## Step 3: ゲームロジック単体のユニットテストを書く
+## テスト
 
-`test/caissa/games/<your_game>_test.exs` を作成し、プロセスを起動せずに純粋なロジックを網羅的にテストします。
+`Caissa.GameConformance.check(MyGames.TreasureHunt)` は、時間切れや途中退出を混ぜたランダムな対局を行い、例外・JSON 変換の失敗・進行の停止・順位の漏れを見つけます。手は `bot_actions/2` から選びます。ボットに対応しないゲームでは、JSON の操作を返す関数を2つ目の引数に渡します。
 
-テストすべき観点の例：
-- `valid_players_count/0` と `Caissa.Games.fetch_module/1` の確認
-- `init_state/1` の初期盤面・先攻/後攻の割り当て確認
-- 手番外・非参加者・不正座標・ルール違反のエラー検証
-- 勝利条件（全パターン）と引き分け条件の検証
-- 終了後のアクション拒否（`:game_already_finished`）
-
-```bash
-mix test test/caissa/games/<your_game>_test.exs
-```
-
-また、ルーム基盤（`Caissa.Room.Manager`）経由での動作は `game_module: Caissa.Games.YourGame` を指定するだけで既存の OTP 基盤がそのまま動作します。
-
----
-
-## Step 4: LiveView UI に盤面表示を追加する（任意・外部 API 専用なら省略可）
-
-盤面 UI は [`CaissaWeb.GameBoards`](../lib/caissa_web/components/game_boards.ex) にゲームごとの関数コンポーネントとして集約されています。
-
-1. `lib/caissa_web/components/game_boards.ex` の `board/1` に新しいゲームの分岐と盤面コンポーネント（例: `connect_four_board/1`）を追加します。
-   - ※ `board/1` にはフォールバック節があるため、外部フロントエンド専用のゲームとして追加する場合は省略してもクラッシュしません。
-   - グリッドのセルが文字サイズで縦に伸びないよう、グリッドに `grid-rows-*`、各セルに `aspect-square w-full h-full min-h-0 overflow-hidden` を指定してください。
-   - 操作は `act/1` で送ります。内容は外部クライアントが送る JSON と同じで、`parse_action/1` を通って `handle_action/3` に渡ります。`RoomLive` にイベントを追加する必要はありません。
-
-     ```heex
-     <button phx-click={if(can_click, do: act(%{type: "place", position: pos}))}>
-     ```
-   - 操作できるかどうかは `my_turn?/2` で判定します。同時手番のゲームでもそのまま使えます。
-2. [`CaissaWeb.GamePresentation`](../lib/caissa_web/game_presentation.ex) の `seats/1` に、席ごとの記号・色・名前を参加順に追加します。色だけに頼らず、記号でも区別できるようにしてください。ゲーム独自のエラー理由があれば、`error_message/1` に文言を追加します。
-
-手番の案内、残り時間、順位表、開始・退出・再戦のボタンは `RoomLive` が共通で表示します。
+ルール自体は、プロセスを起動せずに関数を直接呼んで確かめます。勝利条件、手番外や範囲外の操作、終了条件を書いておくと安心です。
 
 ---
 
@@ -225,16 +144,16 @@ CI では `mix format --check-formatted`・`mix compile --warnings-as-errors`・
 mix precommit
 ```
 
-### 3. `lib/caissa/games.ex` に登録すると LiveView ロビーにも表示される
-`@games` に追加したゲームは REST API (`GET /api/games`) だけでなく、LiveView のロビー画面（`/`）のゲーム選択にも自動で表示されます。LiveView 上でも遊べるようにしたい場合は Step 4（`GameBoards` / `GamePresentation`）もセットで実装してください。
+### 3. 一覧の間違いは起動時に分かる
+`config/games.exs` のモジュール名の間違い、必須の関数の不足、ID の重複があると、サーバーは起動せず、原因を表示します。変更を反映するには再起動が必要です。
 
 ---
 
-## 追加完了前のチェックリスト
+## 完成前のチェックリスト
 
-- [ ] `Caissa.Game.Behaviour` の 4 つの必須コールバック（+ `metadata/0`, 外部 API 用に `serialize_state/1`, `parse_action/1`）を実装した
-- [ ] `lib/caissa/games.ex` の `@games` に追加した
-- [ ] `test/caissa/games/` にユニットテストを追加した
-- [ ] `test/caissa/games/conformance_test.exs` に追加した（ランダムな対局で、例外・JSON 変換・進行の停止・順位の漏れを確認する。追加しないとテストが失敗する）
-- [ ] （LiveView 対応する場合）`CaissaWeb.GameBoards` と `CaissaWeb.GamePresentation` に対応し、LiveView テストを追加した
-- [ ] `mix precommit` を実行し、コンパイル警告ゼロ・フォーマット済み・全テスト通過を確認した
+- [ ] 必須の4つのコールバックと、`metadata/0`・`parse_action/1`・`serialize_state/1` を書いた
+- [ ] 秘密の情報を `view_state/2` で隠した
+- [ ] `config/games.exs` に追加した
+- [ ] `Caissa.GameConformance.check/1` と、自分のルールのテストを書いた
+- [ ] スマートフォンの幅と、ダークモードで盤面を確認した
+- [ ] `mix precommit` が成功した

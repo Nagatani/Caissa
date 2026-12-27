@@ -9,7 +9,8 @@ defmodule Caissa.GameConformance do
         end)
       end
 
-  The function returns a valid JSON action for a player who can act. Time limits also
+  The function returns a valid JSON action for a player who can act. Without it, actions
+  come from the game's `bot_actions/2`. Time limits also
   expire and players also leave at random, when the game supports it. After every step:
 
     * the state can be sent as JSON to every player and to spectators
@@ -27,8 +28,12 @@ defmodule Caissa.GameConformance do
 
   @type choose :: (Caissa.Game.Behaviour.game_state(), String.t() -> map())
 
-  @spec check(module(), choose(), keyword()) :: :ok
-  def check(game, choose, opts \\ []) do
+  @spec check(module(), choose() | nil, keyword()) :: :ok
+  def check(game, choose \\ nil, opts \\ []) do
+    if choose == nil and not Games.supports_bots?(game) do
+      flunk("#{inspect(game)} needs bot_actions/2, or pass a function choosing actions")
+    end
+
     {min, max} = Games.player_bounds(game)
 
     for count <- min..max, Games.valid_player_count?(game, count) do
@@ -97,18 +102,30 @@ defmodule Caissa.GameConformance do
 
       true ->
         player_id = Enum.random(active)
-        payload = match.choose.(match.state, player_id)
+        action = choose_action(match, player_id)
         check_bot_actions(match, player_id)
-        # Clients send JSON, so check the payload survives the trip
-        {:ok, action} = payload |> Jason.encode!() |> Jason.decode!() |> match.game.parse_action()
         apply_transition(match, match.game.handle_action(match.state, player_id, action))
     end
   end
 
+  defp choose_action(%{choose: nil} = match, player_id) do
+    Enum.random(match.game.bot_actions(player_view(match, player_id), player_id))
+  end
+
+  # Clients send JSON, so check the payload survives the trip
+  defp choose_action(match, player_id) do
+    payload = match.choose.(match.state, player_id)
+    {:ok, action} = payload |> Jason.encode!() |> Jason.decode!() |> match.game.parse_action()
+    action
+  end
+
+  defp player_view(match, player_id) do
+    Games.view(%{game_module: match.game, game_state: match.state}, player_id).game_state
+  end
+
   defp check_bot_actions(match, player_id) do
     if Games.supports_bots?(match.game) do
-      room = %{game_module: match.game, game_state: match.state}
-      actions = match.game.bot_actions(Games.view(room, player_id).game_state, player_id)
+      actions = match.game.bot_actions(player_view(match, player_id), player_id)
       assert actions != []
 
       # A sample per step covers many over a match, and keeps large games fast
@@ -156,7 +173,7 @@ defmodule Caissa.GameConformance do
 
   defp check_rejections(match) do
     if player_id = List.first(active_players(match)) do
-      {:ok, action} = match.game.parse_action(match.choose.(match.state, player_id))
+      action = choose_action(match, player_id)
       assert {:error, _reason} = match.game.handle_action(match.state, "stranger", action)
     end
 

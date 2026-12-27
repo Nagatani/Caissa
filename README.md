@@ -35,7 +35,7 @@ Caissa をバックエンド API / WebSocket サーバーとして利用する�
 ## ゲーム基盤としての 2 つの使い方
 
 1. **フルスタック（Phoenix LiveView）で使う**
-   - `Caissa.Game.Behaviour` を実装して `lib/caissa/games.ex` に登録し、`CaissaWeb.GameBoards` に盤面コンポーネントを追加するだけで、リアルタイム対戦・観戦・再戦まで揃った Web アプリを構築できます。
+   - `mix caissa.gen.game` で作った雛形の、ルールと盤面の2ファイルを書き換えるだけで、リアルタイム対戦・観戦・再戦まで揃った Web アプリを構築できます。
 2. **ヘッドレス対戦バックエンド（REST JSON API + Phoenix Channels）として使う**
    - ゲームモジュールに `serialize_state/1` と `parse_action/1` を実装すると、`GET /api/games`・`POST /api/rooms`・WebSocket（`"lobby"` / `"room:<id>"`）経由で任意のフロントエンドから対戦できます。
    - 本番環境では同一オリジン・ホワイトリスト制御（`CAISSA_ALLOWED_ORIGINS`）、同時ルーム数上限（`CAISSA_MAX_ROOMS`）、IP レート制限、署名付き再接続トークン（`reconnect_token`）、任意 API キー認証（`CAISSA_API_KEY`）を標準装備しています。
@@ -87,7 +87,8 @@ mix precommit
 | やりたいこと | ドキュメント | 内容 |
 | --- | --- | --- |
 | **全体の仕組みを理解する** | [アーキテクチャ設計 (`docs/architecture.md`)](docs/architecture.md) | スーパービジョンツリー、OTP モジュール責務、ルームライフサイクル、無操作タイムアウト解放、PubSub 同期設計 |
-| **独自のボードゲームを追加する** | [新しいボードゲームの追加ガイド (`docs/adding_a_game.md`)](docs/adding_a_game.md) | `Caissa.Game.Behaviour` 実装、`Caissa.Games` 登録、単体テスト、`GameBoards` UI 対応、CI/Elixir 1.18 の注意点 |
+| **はじめてゲームを作る** | [はじめてのゲーム作り（30分） (`docs/tutorial.md`)](docs/tutorial.md) | 雛形の作成から、ルール、盤面、テスト、公開まで |
+| **ゲーム作りの機能を調べる** | [ゲーム作りのガイド (`docs/adding_a_game.md`)](docs/adding_a_game.md) | ルールと盤面のコールバック、制限時間・同時手番・非公開情報・ボット、CI の注意点 |
 | **別フロントエンド（HTML/JS 等）から使う** | [外部フロントエンド連携ガイド (`docs/external_frontend.md`)](docs/external_frontend.md) | REST JSON API・Phoenix Channels プロトコル仕様、JSON スキーマ、`Caissa-front-sample` 連携、オリジン/API キー制御 |
 | **クラウド（Fly.io）へ公開する** | [Fly.io デプロイガイド (`docs/deploy_flyio.md`)](docs/deploy_flyio.md) | DB 不要・1コンテナ構成での公開手順、`/health` チェック、無料枠向け `fly.toml`・環境変数設定 |
 | **セキュリティ方針を確認する** | [セキュリティポリシー (`SECURITY.md`)](SECURITY.md) | サポート対象、脆弱性報告手順（Private Vulnerability Reporting）、搭載セキュリティ機能一覧 |
