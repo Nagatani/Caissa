@@ -120,6 +120,11 @@ defmodule Caissa.Games.TicTacToe do
   def check_status(_state), do: :ongoing
 
   @impl true
+  def bot_actions(state, _player_id) do
+    for {pos, nil} <- state.board, do: {:place, pos}
+  end
+
+  @impl true
   def serialize_state(state) do
     board_list =
       Enum.map(0..8, fn pos ->

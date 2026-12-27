@@ -128,7 +128,18 @@ defmodule Caissa.Game.Behaviour do
   """
   @callback view_state(game_state(), viewer()) :: game_state()
 
+  @doc """
+  Optional callback listing actions a bot may choose from. Bots can only be added to games
+  that implement it.
+
+  It is called when `player_id` can act, with the state as seen by that player (see
+  `view_state/2`), and must return at least one valid action. A bot picks one at random,
+  so return only the good ones to make it stronger.
+  """
+  @callback bot_actions(game_state(), player_id()) :: [action(), ...]
+
   @optional_callbacks metadata: 0,
+                      bot_actions: 2,
                       serialize_state: 1,
                       parse_action: 1,
                       handle_player_left: 2,

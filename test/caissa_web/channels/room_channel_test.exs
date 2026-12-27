@@ -44,6 +44,22 @@ defmodule CaissaWeb.RoomChannelTest do
     assert_reply ref, :ok, %{room: %{status: "playing", active_players: [^second]}}
   end
 
+  test "the host manages bots over the channel" do
+    {:ok, room_id} = Manager.create_room(game_id: "number_pick")
+    on_exit(fn -> Manager.close_room(room_id) end)
+
+    {:ok, _reply, host} =
+      UserSocket |> socket(nil, %{}) |> subscribe_and_join(RoomChannel, "room:#{room_id}", %{})
+
+    ref = push(host, "add_bot", %{})
+    assert_reply ref, :ok, %{room: %{players: [%{is_bot: false}, %{is_bot: true, id: bot_id}]}}
+
+    ref = push(host, "remove_bot", %{})
+    assert_reply ref, :error, %{reason: "invalid_params"}
+    ref = push(host, "remove_bot", %{"player_id" => bot_id})
+    assert_reply ref, :ok, %{room: %{players: [%{is_bot: false}]}}
+  end
+
   test "two external channel clients play a full Tic-Tac-Toe match, 3rd spectates, and rematch resets" do
     room_id = create_test_room()
 

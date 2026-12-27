@@ -128,6 +128,11 @@ defmodule Caissa.Games.NumberPick do
   def check_status(_state), do: :ongoing
 
   @impl true
+  def bot_actions(state, _player_id) do
+    Enum.map(1..state.max_number, &{:pick, &1})
+  end
+
+  @impl true
   def serialize_state(state), do: Map.delete(state, :left)
 
   @impl true

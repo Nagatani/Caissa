@@ -188,6 +188,11 @@ defmodule Caissa.Games.ConnectFour do
       }
   """
   @impl true
+  def bot_actions(state, _player_id) do
+    for col <- 0..(@cols - 1)//1, is_nil(state.board[col]), do: {:drop, col}
+  end
+
+  @impl true
   def serialize_state(state) do
     board_list =
       Enum.map(0..(@total_cells - 1), fn pos ->

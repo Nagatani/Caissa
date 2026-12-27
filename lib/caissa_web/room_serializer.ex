@@ -47,7 +47,8 @@ defmodule CaissaWeb.RoomSerializer do
       name: meta.name,
       description: meta.description,
       min_players: min_players,
-      max_players: max_players
+      max_players: max_players,
+      supports_bots: Games.supports_bots?(game_module)
     }
   end
 
@@ -81,6 +82,7 @@ defmodule CaissaWeb.RoomSerializer do
       name: player.name,
       role: Atom.to_string(player.role),
       presence: Atom.to_string(player.presence),
+      is_bot: player.bot?,
       joined_at: DateTime.to_iso8601(player.joined_at)
     }
   end

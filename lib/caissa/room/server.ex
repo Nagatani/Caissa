@@ -14,6 +14,12 @@ defmodule Caissa.Room.Server do
   come back after a reload or a network drop. After that the seat is vacated or, during
   a match, forfeited.
 
+  ## Bots
+
+  The host can fill seats with bots (see `Caissa.Room.Bot`) between matches. Bots are
+  ordinary connections to their seat, but a bot never hosts, and a room with only bots left
+  counts as empty.
+
   ## Failures
 
   Exceptions raised by a game module are caught and returned as `{:error, :game_error}`,
@@ -27,6 +33,7 @@ defmodule Caissa.Room.Server do
   require Logger
 
   alias Caissa.Games
+  alias Caissa.Room.Bot
   alias Caissa.Room.OwnerRegistry
   alias Caissa.Room.Registry, as: RoomRegistry
 
@@ -63,6 +70,7 @@ defmodule Caissa.Room.Server do
           name: String.t(),
           role: atom(),
           presence: presence(),
+          bot?: boolean(),
           joined_at: DateTime.t()
         }
 
@@ -118,6 +126,21 @@ defmodule Caissa.Room.Server do
   """
   @spec start_game(String.t() | pid(), String.t()) :: {:ok, snapshot()} | {:error, atom()}
   def start_game(room_or_pid, player_id), do: call(room_or_pid, {:start, player_id})
+
+  @doc """
+  Seats a bot. Only the host can do this, and not during a match.
+  """
+  @spec add_bot(String.t() | pid(), String.t()) :: {:ok, snapshot()} | {:error, atom()}
+  def add_bot(room_or_pid, host_id), do: call(room_or_pid, {:add_bot, host_id})
+
+  @doc """
+  Removes a bot. Only the host can do this, and not during a match.
+  """
+  @spec remove_bot(String.t() | pid(), String.t(), String.t()) ::
+          {:ok, snapshot()} | {:error, atom()}
+  def remove_bot(room_or_pid, host_id, bot_id) do
+    call(room_or_pid, {:remove_bot, host_id, bot_id})
+  end
 
   @spec perform_action(String.t() | pid(), String.t(), term()) ::
           {:ok, snapshot()} | {:error, atom() | String.t()}
@@ -219,6 +242,33 @@ defmodule Caissa.Room.Server do
     reply_error(from, :game_already_started)
   end
 
+  def handle_event({:call, from}, {:add_bot, host_id}, status, data) do
+    bot = %{id: generate_bot_id(), name: bot_name(data), bot?: true}
+
+    with :ok <- check_bot_change(status, data, host_id),
+         :ok <- check_bot_support(data),
+         {:ok, data} <- take_seat(status, data, bot),
+         {:ok, pid} <- Bot.start(data.room_id, bot.id) do
+      {status, data, actions} = start_if_full(status, connect(data, bot.id, pid))
+      commit(from, status, data, actions)
+    else
+      {:error, reason} when is_atom(reason) -> reply_error(from, reason)
+      {:error, _reason} -> reply_error(from, :bot_unavailable)
+    end
+  end
+
+  # The bot process stops by itself once it sees that its seat is gone
+  def handle_event({:call, from}, {:remove_bot, host_id, bot_id}, status, data) do
+    with :ok <- check_bot_change(status, data, host_id),
+         true <- seated?(data, bot_id) and bot?(data, bot_id) do
+      {status, data, actions} = vacate_seat(status, data, bot_id)
+      commit(from, status, data, [{{:timeout, {:seat, bot_id}}, :cancel} | actions])
+    else
+      false -> reply_error(from, :not_a_bot)
+      {:error, reason} -> reply_error(from, reason)
+    end
+  end
+
   def handle_event({:call, from}, {:reset, player_id}, :finished, data) do
     cond do
       not seated?(data, player_id) -> reply_error(from, :not_a_player)
@@ -235,7 +285,10 @@ defmodule Caissa.Room.Server do
     with true <- seated?(data, player_id),
          {:ok, status, data, actions} <-
            advance_game(data, & &1.handle_action(data.game_state, player_id, action)) do
-      commit(from, status, data, actions, lobby?: status != :playing)
+      commit(from, status, data, actions,
+        lobby?: status != :playing,
+        activity?: not bot?(data, player_id)
+      )
     else
       false -> reply_error(from, :not_a_player)
       {:error, reason} -> reply_error(from, reason)
@@ -273,7 +326,7 @@ defmodule Caissa.Room.Server do
     broadcast_lobby(status, data)
 
     # Losing a player is not activity, so the idle timer only changes once nobody is left
-    idle = if active_players(data) == [], do: [idle_timer(data)], else: []
+    idle = if humans(data) == [], do: [idle_timer(data)], else: []
     {:next_state, status, data, idle ++ actions}
   end
 
@@ -307,7 +360,7 @@ defmodule Caissa.Room.Server do
   # Seats
 
   # Reconnecting to an existing seat is allowed in every status
-  defp take_seat(status, data, %{id: player_id, name: name}) do
+  defp take_seat(status, data, %{id: player_id, name: name} = player) do
     {_min, max_players} = Games.player_bounds(data.game_module)
     active = active_players(data)
 
@@ -324,15 +377,16 @@ defmodule Caissa.Room.Server do
       true ->
         number = length(active) + 1
 
-        player = %{
+        seat = %{
           id: player_id,
           name: rename("Player #{number}", name),
           role: default_role(number),
           presence: :connected,
+          bot?: Map.get(player, :bot?, false),
           joined_at: DateTime.utc_now()
         }
 
-        {:ok, %{data | players: active ++ [player]}}
+        {:ok, %{data | players: active ++ [seat]}}
     end
   end
 
@@ -378,9 +432,31 @@ defmodule Caissa.Room.Server do
   defp enough_players?(data), do: valid_count?(data, length(active_players(data)))
   defp valid_count?(data, count), do: Games.valid_player_count?(data.game_module, count)
 
-  # The longest-seated player, so hosting passes on when the host leaves
+  defp humans(data), do: Enum.reject(active_players(data), & &1.bot?)
+  defp bot?(data, player_id), do: Enum.any?(data.players, &(&1.id == player_id and &1.bot?))
+
+  defp check_bot_change(:playing, _data, _host_id), do: {:error, :game_in_progress}
+
+  defp check_bot_change(_status, data, host_id) do
+    if host_id(data) == host_id, do: :ok, else: {:error, :not_host}
+  end
+
+  defp check_bot_support(data) do
+    if Games.supports_bots?(data.game_module), do: :ok, else: {:error, :bots_not_supported}
+  end
+
+  defp generate_bot_id,
+    do: "bot_" <> Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
+
+  defp bot_name(data) do
+    names = Enum.map(active_players(data), & &1.name)
+    number = Enum.find(1..(length(names) + 1), &("Bot #{&1}" not in names))
+    "Bot #{number}"
+  end
+
+  # The longest-seated human, so hosting passes on when the host leaves
   defp host_id(data) do
-    case active_players(data) do
+    case humans(data) do
       [host | _] -> host.id
       [] -> nil
     end
@@ -531,7 +607,8 @@ defmodule Caissa.Room.Server do
     broadcast_room(data, {:room_updated, snapshot})
     if Keyword.get(opts, :lobby?, true), do: broadcast_lobby(status, data)
 
-    {:next_state, status, data, [{:reply, from, {:ok, snapshot}}, idle_timer(data) | actions]}
+    idle = if Keyword.get(opts, :activity?, true), do: [idle_timer(data)], else: []
+    {:next_state, status, data, [{:reply, from, {:ok, snapshot}} | idle ++ actions]}
   end
 
   defp reply_error(from, reason) do
@@ -540,7 +617,7 @@ defmodule Caissa.Room.Server do
 
   # Setting a named timer replaces the previous one; :infinity cancels it
   defp idle_timer(data) do
-    ms = if active_players(data) == [], do: data.empty_timeout_ms, else: data.idle_timeout_ms
+    ms = if humans(data) == [], do: data.empty_timeout_ms, else: data.idle_timeout_ms
     {{:timeout, :idle}, ms, :expired}
   end
 

@@ -161,6 +161,9 @@ defmodule Mix.Tasks.Caissa.Gen.Game do
       end
 
       @impl true
+      def bot_actions(_state, _player_id), do: Enum.map(1..3, &{:add, &1})
+
+      @impl true
       def serialize_state(state), do: Map.take(state, [:order, :current_turn, :turns_left, :scores])
 
       @impl true

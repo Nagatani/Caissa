@@ -108,6 +108,9 @@ curl -X POST http://localhost:4000/api/rooms \
     - 失敗応答: `{"reason": "not_your_turn" | "cell_already_taken" | "spectator_cannot_act" | ...}`
   - `"start"`: `{}`（最大人数に達する前に開始する。`room.can_start` が `true` のとき、`room.host_id` のプレイヤーのみ実行可）
     - 失敗応答: `{"reason": "not_host" | "not_enough_players" | "game_already_started" | "spectator_cannot_start"}`
+  - `"add_bot"`: `{}`（ボットで席を1つ埋める。ホストのみ、対局中以外で実行可。満員になると自動で開始する）
+    - 失敗応答: `{"reason": "not_host" | "room_full" | "game_in_progress" | "bots_not_supported" | "bot_unavailable"}`
+  - `"remove_bot"`: `{"player_id": "bot_..."}`（ボットを外す。条件は `add_bot` と同じ。ボット以外を指定すると `"not_a_bot"`）
   - `"leave"`: `{}`（席を手放し、観戦に切り替わる。対局中は棄権になる）
   - `"reset"`: `{}`（対局終了後 `status == "finished"` のみ実行可。プレイヤーのみ実行可）
     - 成功応答: `{"room": {...}}`
@@ -124,6 +127,7 @@ curl -X POST http://localhost:4000/api/rooms \
 - `room.active_players` は、今操作できるプレイヤーの ID の配列です。同時手番のゲームでは複数になります。
 - `room.timers` は制限時間の配列です: `[{"name": "turn", "expires_at": "...", "remaining_ms": 12000}]`。残り時間の表示には、端末の時計のずれに影響されない `remaining_ms` を使ってください。
 - 非公開情報のあるゲームでは、`room.game_state` の内容が受け取る人によって異なります。ロビーと REST API には、観戦者と同じ公開情報だけが含まれます。
+- `room.players[].is_bot` は、ボットなら `true` です。ゲームがボットに対応しているかは、ゲーム一覧の `supports_bots` で分かります。
 - `room.players[].presence` は `"connected"` / `"disconnected"`（再接続待ち）/ `"left"`（退出済み）のいずれかです。
 
 ### 三目並べ (`tic_tac_toe`) の `game_state` JSON 形式
