@@ -7,12 +7,6 @@ config :caissa, CaissaWeb.Endpoint,
   secret_key_base: "jBOvFsT53dZ+90XJfjCFgcq0+Kui7EjrRKB820lMTGgZHoEz3LdL6oo2kxgYwVUE",
   server: false
 
-# In test we don't send emails
-config :caissa, Caissa.Mailer, adapter: Swoosh.Adapters.Test
-
-# Disable swoosh api client as it is only required for production adapters
-config :swoosh, :api_client, false
-
 # Print only warnings and errors during test
 config :logger, level: :warning
 

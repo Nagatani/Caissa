@@ -21,6 +21,27 @@ defmodule CaissaWeb.LobbyLiveTest do
     assert has_element?(view, "#join-room-#{room_id}")
   end
 
+  test "updates one room in place, lists new rooms first, and removes closed ones", %{conn: conn} do
+    [first, second] =
+      for _ <- 1..2 do
+        {:ok, room_id} = Manager.create_room([])
+        on_exit(fn -> Manager.close_room(room_id) end)
+        room_id
+      end
+
+    {:ok, view, _html} = live(conn, ~p"/")
+    {:ok, third} = Manager.create_room([])
+    on_exit(fn -> Manager.close_room(third) end)
+    {:ok, _room} = Manager.join_room(first, %{id: "p1", name: "Alice"})
+
+    assert has_element?(view, "#room-#{first}", "Alice")
+    assert has_element?(view, "#room-#{third} ~ #room-#{second} ~ #room-#{first}")
+
+    :ok = Manager.close_room(second)
+    refute has_element?(view, "#room-#{second}")
+    assert has_element?(view, "#room-#{third} ~ #room-#{first}")
+  end
+
   test "creates a new room from the lobby form and navigates to room view", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/")
 

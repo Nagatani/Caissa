@@ -32,6 +32,8 @@ defmodule Caissa.Games.ConnectFour do
 
   @behaviour Caissa.Game.Behaviour
 
+  alias Caissa.Game.Helpers
+
   @rows 6
   @cols 7
   @total_cells @rows * @cols
@@ -78,7 +80,7 @@ defmodule Caissa.Games.ConnectFour do
   """
   @impl true
   def init_state(options \\ %{}) do
-    player_ids = extract_player_ids(Map.get(options, :players, []))
+    player_ids = Helpers.player_ids(options)
     p1 = Enum.at(player_ids, 0)
     p2 = Enum.at(player_ids, 1)
 
@@ -240,16 +242,6 @@ defmodule Caissa.Games.ConnectFour do
   def parse_action(_), do: {:error, :invalid_action}
 
   # Private helpers
-
-  defp extract_player_ids(players) when is_list(players) do
-    Enum.map(players, fn
-      %{id: id} -> id
-      id when is_binary(id) -> id
-      _ -> nil
-    end)
-  end
-
-  defp extract_player_ids(_), do: []
 
   defp ensure_game_ongoing(state) do
     case check_status(state) do

@@ -122,7 +122,8 @@ def handle_timeout(state, :turn), do: {:ok, skip_turn(state), [{:timer, :turn, 3
 3人以上・制限時間・離脱・順位の実例は [`Caissa.Games.ColorReversi`](../lib/caissa/games/color_reversi.ex) を参照してください。
 
 ### 実装時のポイント
-- **純粋関数として保つ**: ゲームモジュール内ではプロセスや PubSub を意識せず、入力の `game_state` から新しい `game_state` を返す純粋な状態遷移として実装してください。
+
+- **補助関数**: [`Caissa.Game.Helpers`](../lib/caissa/game/helpers.ex) に、参加者 ID の取り出し（`player_ids/1`）、手番の巡回（`next_player/2`）、得点からの順位付け（`rank_by_score/3`）があります。- **純粋関数として保つ**: ゲームモジュール内ではプロセスや PubSub を意識せず、入力の `game_state` から新しい `game_state` を返す純粋な状態遷移として実装してください。
 - **`marks_by_player` マップ**: `init_state/1` が返すマップに `marks_by_player: %{player_id => role_atom}` を含めると、`Caissa.Room.Server` が自動でプレイヤー構造体の `role` フィールドを更新します。
 - **人数に幅がある場合**: `2..4` のように指定すると、満員で自動開始、最小人数以上ならホストが開始できます。`init_state/1` には実際に参加した人だけが渡されます。
 - **例外を出しても対局は壊れません**: ルームが捕捉して `{:error, :game_error}` を返し、ログに記録します。不正な操作には、例外ではなく `{:error, reason}` を返してください。

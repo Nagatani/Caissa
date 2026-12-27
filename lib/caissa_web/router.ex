@@ -39,7 +39,7 @@ defmodule CaissaWeb.Router do
     options "/*path", RoomController, :index
   end
 
-  # Enable LiveDashboard and Swoosh mailbox preview in development
+  # Enable LiveDashboard in development
   if Application.compile_env(:caissa, :dev_routes) do
     # If you want to use the LiveDashboard in production, you should put
     # it behind authentication and allow only admins to access it.
@@ -52,7 +52,6 @@ defmodule CaissaWeb.Router do
       pipe_through :browser
 
       live_dashboard "/dashboard", metrics: CaissaWeb.Telemetry
-      forward "/mailbox", Plug.Swoosh.MailboxPreview
     end
   end
 end

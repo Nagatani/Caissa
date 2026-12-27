@@ -17,26 +17,6 @@ defmodule CaissaWeb.OriginPolicy do
   """
 
   @doc """
-  Parses a comma-separated `CAISSA_ALLOWED_ORIGINS` environment variable string.
-  """
-  @spec parse_env(String.t() | nil) :: :any | [String.t()] | nil
-  def parse_env(nil), do: nil
-
-  def parse_env(raw) when is_binary(raw) do
-    entries =
-      raw
-      |> String.split(",", trim: true)
-      |> Enum.map(&String.trim/1)
-      |> Enum.reject(&(&1 == ""))
-
-    cond do
-      entries == [] -> nil
-      "*" in entries -> :any
-      true -> entries
-    end
-  end
-
-  @doc """
   Returns the currently configured `:allowed_origins` policy.
   Defaults to `[]` (strict same-origin only).
   """

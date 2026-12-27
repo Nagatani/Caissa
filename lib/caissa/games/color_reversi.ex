@@ -21,6 +21,8 @@ defmodule Caissa.Games.ColorReversi do
 
   @behaviour Caissa.Game.Behaviour
 
+  alias Caissa.Game.Helpers
+
   @size 8
   @cells @size * @size
   @turn_ms :timer.seconds(60)
@@ -45,8 +47,7 @@ defmodule Caissa.Games.ColorReversi do
 
   @impl true
   def init_state(options) do
-    order =
-      Enum.map(options.players, fn player -> if is_map(player), do: player.id, else: player end)
+    order = Helpers.player_ids(options)
 
     marks_by_player = order |> Enum.zip(@marks) |> Map.new()
 
@@ -100,7 +101,7 @@ defmodule Caissa.Games.ColorReversi do
 
   @impl true
   def handle_player_left(state, player_id) do
-    next = next_player(state.order, player_id)
+    next = Helpers.next_player(state.order, player_id)
     state = %{state | order: List.delete(state.order, player_id), left: [player_id | state.left]}
 
     cond do
@@ -114,13 +115,8 @@ defmodule Caissa.Games.ColorReversi do
   def check_status(%{finished?: false}), do: :ongoing
 
   def check_status(state) do
-    ranked =
-      state.order
-      |> Enum.group_by(&score(state, &1))
-      |> Enum.sort(:desc)
-      |> Enum.map(fn {_score, player_ids} -> player_ids end)
-
-    {:finished, %{rankings: ranked ++ Enum.map(state.left, &[&1])}}
+    scores = Map.new(state.marks_by_player, fn {id, mark} -> {id, state.scores[mark]} end)
+    Helpers.rank_by_score(state.order, scores, state.left)
   end
 
   @impl true
@@ -176,7 +172,7 @@ defmodule Caissa.Games.ColorReversi do
 
   defp end_turn(state, player_id) do
     if Enum.any?(state.board, fn {_position, mark} -> is_nil(mark) end) do
-      start_turn(state, next_player(state.order, player_id))
+      start_turn(state, Helpers.next_player(state.order, player_id))
     else
       finish(state)
     end
@@ -199,17 +195,10 @@ defmodule Caissa.Games.ColorReversi do
     %{state | finished?: true, current_turn: nil, valid_moves: [], scores: count_scores(state)}
   end
 
-  defp next_player(order, player_id) do
-    index = Enum.find_index(order, &(&1 == player_id))
-    Enum.at(order, rem(index + 1, length(order)))
-  end
-
   defp count_scores(state) do
     counts = Enum.frequencies(Map.values(state.board))
     Map.new(state.marks_by_player, fn {_id, mark} -> {mark, Map.get(counts, mark, 0)} end)
   end
-
-  defp score(state, player_id), do: state.scores[state.marks_by_player[player_id]]
 
   @doc false
   def legal_moves(board, mark) do
