@@ -1,23 +1,53 @@
 defmodule Caissa.Game.Behaviour do
   @moduledoc """
-  Behaviour for turn-based board game rules in Caissa.
+  Behaviour for multiplayer board game rules in Caissa, turn-based or simultaneous.
 
   Any game module implementing this behaviour can be hosted inside a
   `Caissa.Room.Server` process without modifying the core room engine.
+
+  Callbacks are pure functions. Anything that needs a process, such as a time limit, is
+  requested by returning effects next to the new state:
+
+      {:ok, state, [{:timer, :turn, 30_000}]}
+
+  ## Effects
+
+    * `{:timer, name, ms}` - calls `handle_timeout/2` with `name` after `ms`. Starting a
+      timer with the same name replaces the previous one
+    * `{:cancel_timer, name}` - cancels a timer
+
+  All timers are cancelled when the match ends.
   """
 
   @type game_state :: term()
   @type player_id :: String.t()
   @type action :: term()
-  @type status :: :ongoing | {:winner, player_id()} | :draw
+  @type timer_name :: atom()
+  @type effect :: {:timer, timer_name(), pos_integer()} | {:cancel_timer, timer_name()}
+  @type transition :: {:ok, game_state()} | {:ok, game_state(), [effect()]}
+
+  @typedoc """
+  `rankings` lists groups of player IDs from first to last place. Players in the same
+  group are tied, which also covers team wins: `[["a", "c"], ["b", "d"]]`.
+  """
+  @type status ::
+          :ongoing
+          | {:winner, player_id()}
+          | :draw
+          | {:finished, %{rankings: [[player_id()]]}}
+
+  @typedoc "The player a state is shown to, or `:spectator` for everyone else."
+  @type viewer :: player_id() | :spectator
 
   @doc """
   Initializes the game state from the given options map.
 
   When started by `Caissa.Room.Server`, `options` includes `:players`
   (a list of player maps or player IDs in join order).
+
+  Return `{:ok, state, effects}` to start timers together with the match.
   """
-  @callback init_state(options :: map()) :: game_state()
+  @callback init_state(options :: map()) :: game_state() | {:ok, game_state(), [effect()]}
 
   @doc """
   Returns the allowed number of players for the game (e.g., `2..2` or `[2, 4]`).
@@ -27,13 +57,18 @@ defmodule Caissa.Game.Behaviour do
   @doc """
   Validates and applies a player's action to the current game state.
 
-  Returns `{:ok, new_state}` on a valid move, or `{:error, reason}` if invalid.
+  Returns `{:ok, new_state}` or `{:ok, new_state, effects}` on a valid move, or
+  `{:error, reason}` if invalid. Any seated player can act at any time, so turn-based
+  games check the turn here. Actions are applied one at a time, in arrival order.
   """
   @callback handle_action(game_state(), player_id(), action()) ::
-              {:ok, game_state()} | {:error, atom() | String.t()}
+              transition() | {:error, atom() | String.t()}
 
   @doc """
-  Evaluates the current game state and returns `:ongoing`, `{:winner, player_id}`, or `:draw`.
+  Evaluates the current game state.
+
+  Returns `:ongoing`, `{:winner, player_id}`, `:draw`, or
+  `{:finished, %{rankings: [[player_id]]}}` for games with more than two outcomes.
   """
   @callback check_status(game_state()) :: status()
 
@@ -68,7 +103,36 @@ defmodule Caissa.Game.Behaviour do
   Without this callback the match ends: the last remaining player wins, or the result is
   `:aborted` when two or more remain.
   """
-  @callback handle_player_left(game_state(), player_id()) :: {:ok, game_state()}
+  @callback handle_player_left(game_state(), player_id()) :: transition()
 
-  @optional_callbacks [metadata: 0, serialize_state: 1, parse_action: 1, handle_player_left: 2]
+  @doc """
+  Optional callback invoked when a timer requested with a `:timer` effect expires.
+  Required for games that use timers.
+  """
+  @callback handle_timeout(game_state(), timer_name()) :: transition()
+
+  @doc """
+  Optional callback returning the players who can currently act, for display.
+
+  Without it, the state's `:current_turn` is used. Simultaneous games return everyone
+  who has not submitted yet.
+  """
+  @callback active_players(game_state()) :: [player_id()]
+
+  @doc """
+  Optional callback hiding secret information from a viewer, such as other hands or
+  choices that are not revealed yet.
+
+  Returns a state of the same shape, which is then rendered or passed to
+  `serialize_state/1`. Without it, everyone sees the full state.
+  """
+  @callback view_state(game_state(), viewer()) :: game_state()
+
+  @optional_callbacks metadata: 0,
+                      serialize_state: 1,
+                      parse_action: 1,
+                      handle_player_left: 2,
+                      handle_timeout: 2,
+                      active_players: 1,
+                      view_state: 2
 end

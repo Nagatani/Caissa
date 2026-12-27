@@ -76,6 +76,40 @@ defmodule Caissa.Games do
   end
 
   @doc """
+  Returns the IDs of the players who can act now, or `[]` when no match is running.
+  """
+  @spec active_players(map()) :: [String.t()]
+  def active_players(%{status: :playing, game_module: mod, game_state: state}) do
+    if implements?(mod, :active_players, 1) do
+      mod.active_players(state)
+    else
+      case state do
+        %{current_turn: player_id} when is_binary(player_id) -> [player_id]
+        _ -> []
+      end
+    end
+  end
+
+  def active_players(_snapshot), do: []
+
+  @doc """
+  Restricts a room snapshot to what `viewer` may see.
+
+  Snapshots from `Caissa.Room.Manager` and PubSub contain the full game state. Apply this
+  before anything leaves the server.
+  """
+  @spec view(map(), Caissa.Game.Behaviour.viewer()) :: map()
+  def view(%{game_state: nil} = snapshot, _viewer), do: snapshot
+
+  def view(%{game_module: mod, game_state: state} = snapshot, viewer) do
+    if implements?(mod, :view_state, 2) do
+      %{snapshot | game_state: mod.view_state(state, viewer)}
+    else
+      snapshot
+    end
+  end
+
+  @doc """
   Checks whether a given player count is valid for the game module.
   """
   @spec valid_player_count?(module(), non_neg_integer()) :: boolean()

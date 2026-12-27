@@ -62,6 +62,8 @@ curl -X POST http://localhost:4000/api/rooms \
     "can_start": false,
     "players": [],
     "game_result": null,
+    "active_players": [],
+    "timers": [],
     "game_state": null,
     "created_at": "2026-12-14T02:00:00.000000Z"
   }
@@ -119,6 +121,9 @@ curl -X POST http://localhost:4000/api/rooms \
 #### 切断と再接続
 - 接続が切れても席は 1 分間残ります。その間に `reconnect_token` を付けて参加し直すと、同じ席に戻れます。`name` を省略すると、元の名前のままになります。
 - 時間内に戻らなければ、待機中は席が空き、対局中は棄権になります。
+- `room.active_players` は、今操作できるプレイヤーの ID の配列です。同時手番のゲームでは複数になります。
+- `room.timers` は制限時間の配列です: `[{"name": "turn", "expires_at": "...", "remaining_ms": 12000}]`。残り時間の表示には、端末の時計のずれに影響されない `remaining_ms` を使ってください。
+- 非公開情報のあるゲームでは、`room.game_state` の内容が受け取る人によって異なります。ロビーと REST API には、観戦者と同じ公開情報だけが含まれます。
 - `room.players[].presence` は `"connected"` / `"disconnected"`（再接続待ち）/ `"left"`（退出済み）のいずれかです。
 
 ### 三目並べ (`tic_tac_toe`) の `game_state` JSON 形式
@@ -141,6 +146,7 @@ curl -X POST http://localhost:4000/api/rooms \
   - 対局中: `{"type": "ongoing"}`
   - 引き分け: `{"type": "draw"}`
   - 勝敗決定: `{"type": "winner", "winner_id": "p_1"}`（相手の棄権による勝利を含む）
+  - 順位: `{"type": "ranking", "rankings": [["p_2"], ["p_1", "p_3"]]}`（1 位から順。同じ配列内は同順位）
   - 中断: `{"type": "aborted"}`（離脱により続行できなくなった場合）
 
 ---
