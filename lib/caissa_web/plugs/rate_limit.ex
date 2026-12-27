@@ -2,8 +2,7 @@ defmodule CaissaWeb.Plugs.RateLimit do
   @moduledoc """
   Plug enforcing per-IP rate limits on API endpoints using `CaissaWeb.RateLimiter`.
 
-  Supports `fly-client-ip` (Fly.io) and `x-forwarded-for` headers, falling back
-  to `conn.remote_ip`.
+  The client IP comes from `CaissaWeb.ClientIP`.
 
   ## Options
     * `:scope` - Atom identifying the bucket scope (default: `:api`)
@@ -13,6 +12,7 @@ defmodule CaissaWeb.Plugs.RateLimit do
 
   import Plug.Conn
 
+  alias CaissaWeb.ClientIP
   alias CaissaWeb.RateLimiter
 
   @behaviour Plug
@@ -33,7 +33,7 @@ defmodule CaissaWeb.Plugs.RateLimit do
     if limit == :infinity do
       conn
     else
-      client_ip = extract_client_ip(conn)
+      client_ip = ClientIP.get(conn)
 
       case RateLimiter.check_rate(scope, client_ip, limit, window_ms) do
         {:allow, _count} ->
@@ -49,26 +49,6 @@ defmodule CaissaWeb.Plugs.RateLimit do
           )
           |> halt()
       end
-    end
-  end
-
-  defp extract_client_ip(conn) do
-    cond do
-      fly_ip = first_header(conn, "fly-client-ip") ->
-        fly_ip
-
-      forwarded = first_header(conn, "x-forwarded-for") ->
-        forwarded |> String.split(",") |> List.first() |> String.trim()
-
-      true ->
-        conn.remote_ip |> :inet.ntoa() |> List.to_string()
-    end
-  end
-
-  defp first_header(conn, name) do
-    case get_req_header(conn, name) do
-      [val | _] when is_binary(val) and val != "" -> String.trim(val)
-      _ -> nil
     end
   end
 end

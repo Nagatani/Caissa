@@ -50,6 +50,29 @@ if max_rooms_env = System.get_env("CAISSA_MAX_ROOMS") do
   end
 end
 
+for {env, key} <- [
+      {"CAISSA_MAX_ROOMS_PER_IP", :max_rooms_per_owner},
+      {"CAISSA_ROOM_CREATE_LIMIT", :room_create_limit}
+    ],
+    value = System.get_env(env) do
+  case Integer.parse(value) do
+    {limit, ""} when limit > 0 ->
+      config :caissa, [{key, if(key == :room_create_limit, do: [limit: limit], else: limit)}]
+
+    _ ->
+      :ok
+  end
+end
+
+# Only name a header that your proxy always sets itself; clients can forge any other.
+client_ip_header =
+  System.get_env("CAISSA_CLIENT_IP_HEADER") ||
+    if(System.get_env("FLY_APP_NAME"), do: "fly-client-ip")
+
+if client_ip_header not in [nil, ""] do
+  config :caissa, :client_ip_header, client_ip_header |> String.trim() |> String.downcase()
+end
+
 if api_key_env = System.get_env("CAISSA_API_KEY") do
   trimmed = String.trim(api_key_env)
   if trimmed != "", do: config(:caissa, :api_key, trimmed)

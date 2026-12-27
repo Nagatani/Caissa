@@ -171,7 +171,7 @@ defmodule CaissaWeb.RoomLive do
 
   @impl true
   def handle_event("reset_game", _params, socket) do
-    case Manager.reset_room(socket.assigns.room_id) do
+    case Manager.reset_room(socket.assigns.room_id, socket.assigns.player_id) do
       {:ok, snapshot} ->
         {:noreply,
          socket
@@ -181,6 +181,9 @@ defmodule CaissaWeb.RoomLive do
 
       {:error, :game_not_finished} ->
         {:noreply, put_flash(socket, :error, "対局中はリセットできません。")}
+
+      {:error, :not_a_player} ->
+        {:noreply, put_flash(socket, :error, "観戦中は再戦を開始できません。")}
 
       {:error, :not_enough_players} ->
         {:noreply, put_flash(socket, :error, "プレイヤーが揃っていません。")}

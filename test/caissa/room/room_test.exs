@@ -105,7 +105,7 @@ defmodule Caissa.Room.RoomTest do
       assert final_state.game_result == {:winner, "p1"}
 
       # Reset for rematch
-      assert {:ok, reset_state} = Manager.reset_room(room_id)
+      assert {:ok, reset_state} = Manager.reset_room(room_id, "p1")
       assert reset_state.status == :playing
       assert reset_state.game_result == :ongoing
       assert reset_state.game_state.move_count == 0
@@ -214,7 +214,7 @@ defmodule Caissa.Room.RoomTest do
       {:ok, ^room_id} = Manager.create_room(room_id: room_id, creator: %{id: "p1", name: "A"})
       {:ok, _} = Manager.join_room(room_id, %{id: "p2", name: "B"})
 
-      assert {:error, :game_not_finished} = Manager.reset_room(room_id)
+      assert {:error, :game_not_finished} = Manager.reset_room(room_id, "p1")
     end
   end
 

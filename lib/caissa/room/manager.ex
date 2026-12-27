@@ -7,6 +7,7 @@ defmodule Caissa.Room.Manager do
   """
 
   alias Caissa.Games
+  alias Caissa.Room.OwnerRegistry
   alias Caissa.Room.Registry, as: RoomRegistry
   alias Caissa.Room.Server
   alias Caissa.Room.Supervisor, as: RoomSupervisor
@@ -14,6 +15,7 @@ defmodule Caissa.Room.Manager do
   @pubsub Caissa.PubSub
   @id_alphabet ~c"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
   @default_max_rooms 500
+  @default_max_rooms_per_owner 20
 
   @doc """
   Returns the configured maximum number of concurrent rooms.
@@ -24,6 +26,14 @@ defmodule Caissa.Room.Manager do
   end
 
   @doc """
+  Returns the configured maximum number of concurrent rooms per `:owner`.
+  """
+  @spec max_rooms_per_owner() :: pos_integer()
+  def max_rooms_per_owner do
+    Application.get_env(:caissa, :max_rooms_per_owner) || @default_max_rooms_per_owner
+  end
+
+  @doc """
   Creates a new game room process under `Caissa.Room.Supervisor`.
 
   ## Options
@@ -31,12 +41,15 @@ defmodule Caissa.Room.Manager do
     * `:game_module` - Module implementing `Caissa.Game.Behaviour` (defaults to `Caissa.Games.TicTacToe`)
     * `:game_id` - String game identifier resolved via `Caissa.Games.fetch_module/1`
     * `:creator` - Optional `%{id: id, name: name}` map to join immediately as Player 1
+    * `:owner` - Optional key identifying who created the room. Limits concurrent rooms
+      per owner to `max_rooms_per_owner/0`; never exposed in snapshots
     * `:idle_timeout_ms` - Idle timeout in milliseconds (defaults to 30 minutes)
     * `:empty_timeout_ms` - Timeout for rooms with 0 players (defaults to 5 minutes)
   """
   @spec create_room(keyword()) :: {:ok, String.t()} | {:error, term()}
   def create_room(opts \\ []) do
     with :ok <- check_room_capacity(),
+         :ok <- check_owner_capacity(Keyword.get(opts, :owner)),
          {:ok, game_module} <- resolve_game_module(opts) do
       room_id = Keyword.get_lazy(opts, :room_id, &generate_room_id/0)
 
@@ -52,6 +65,7 @@ defmodule Caissa.Room.Manager do
           game_module: game_module,
           initial_players: initial_players
         ] ++
+          maybe_opt(opts, :owner) ++
           maybe_opt(opts, :idle_timeout_ms) ++
           maybe_opt(opts, :empty_timeout_ms)
 
@@ -88,11 +102,13 @@ defmodule Caissa.Room.Manager do
 
   @doc """
   Resets a room for a rematch with the current players.
+
+  Only a player seated in the room can request it.
   """
-  @spec reset_room(String.t()) :: {:ok, Server.snapshot()} | {:error, atom()}
-  def reset_room(room_id) when is_binary(room_id) do
+  @spec reset_room(String.t(), String.t()) :: {:ok, Server.snapshot()} | {:error, atom()}
+  def reset_room(room_id, player_id) when is_binary(room_id) and is_binary(player_id) do
     with {:ok, pid} <- fetch_room_pid(room_id) do
-      safe_call(fn -> Server.reset(pid) end)
+      safe_call(fn -> Server.reset(pid, player_id) end)
     end
   end
 
@@ -173,6 +189,16 @@ defmodule Caissa.Room.Manager do
         else
           :ok
         end
+    end
+  end
+
+  defp check_owner_capacity(nil), do: :ok
+
+  defp check_owner_capacity(owner) do
+    if OwnerRegistry.count(owner) >= max_rooms_per_owner() do
+      {:error, :max_rooms_per_owner_reached}
+    else
+      :ok
     end
   end
 

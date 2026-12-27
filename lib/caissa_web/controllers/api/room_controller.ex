@@ -3,6 +3,8 @@ defmodule CaissaWeb.Api.RoomController do
 
   alias Caissa.Games
   alias Caissa.Room.Manager
+  alias CaissaWeb.ClientIP
+  alias CaissaWeb.RoomCreation
   alias CaissaWeb.RoomSerializer
 
   def index(conn, _params) do
@@ -29,7 +31,7 @@ defmodule CaissaWeb.Api.RoomController do
     default_game_id = Games.metadata(Games.default_game()).id
     game_id = Map.get(params, "game_id", default_game_id)
 
-    with {:ok, room_id} <- Manager.create_room(game_id: game_id),
+    with {:ok, room_id} <- RoomCreation.create(ClientIP.get(conn), game_id),
          {:ok, snapshot} <- Manager.get_room_state(room_id) do
       conn
       |> put_status(:created)
@@ -38,10 +40,11 @@ defmodule CaissaWeb.Api.RoomController do
         room: RoomSerializer.serialize_room(snapshot)
       })
     else
-      {:error, :max_rooms_reached} ->
+      {:error, reason}
+      when reason in [:max_rooms_reached, :max_rooms_per_owner_reached, :rate_limit_exceeded] ->
         conn
         |> put_status(:too_many_requests)
-        |> json(%{error: "max_rooms_reached"})
+        |> json(%{error: Atom.to_string(reason)})
 
       {:error, :unknown_game} ->
         conn

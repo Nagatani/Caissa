@@ -49,6 +49,10 @@ defmodule CaissaWeb.RoomLiveTest do
     assert has_element?(view2, "#reset-room-btn")
     refute has_element?(spectator_view, "#reset-room-btn")
 
+    # A spectator cannot start the rematch even by sending the event directly
+    render_click(spectator_view, "reset_game", %{})
+    assert {:ok, %{status: :finished}} = Manager.get_room_state(room_id)
+
     # Reset room for rematch
     view1 |> element("#reset-room-btn") |> render_click()
 

@@ -212,5 +212,8 @@ CAISSA_ALLOWED_ORIGINS="https://play.example.com,https://*.trusted.example.com"
 | 環境変数 | デフォルト | 説明 |
 | --- | --- | --- |
 | `CAISSA_MAX_ROOMS` | `500` | 同時稼働できる最大ルーム数。上限到達時は `429 (max_rooms_reached)` を返却（空きルームは5分で自動解放） |
-| `CAISSA_RATE_LIMIT_MAX_REQUESTS` | `60` | IP 単位（`fly-client-ip` / `x-forwarded-for` 対応）の 1 分あたり API リクエスト上限。超過時は `429 (rate_limit_exceeded)` |
+| `CAISSA_MAX_ROOMS_PER_IP` | `20` | 1つの IP が同時に持てるルーム数。REST・WebSocket・LiveView 共通。上限到達時は `max_rooms_per_owner_reached` |
+| `CAISSA_ROOM_CREATE_LIMIT` | `20` | 1つの IP が 1 分間に作成できるルーム数。REST・WebSocket・LiveView 共通。超過時は `rate_limit_exceeded` |
+| `CAISSA_CLIENT_IP_HEADER` | *(未設定)* | 接続元 IP を読み取るヘッダー名。未設定なら接続元アドレスをそのまま使う。**プロキシ配下では設定が必要**（未設定だと全利用者がプロキシの IP として数えられる）。プロキシが必ず付けるヘッダーだけを指定し、カンマ区切りの場合は最後の値を使う。Fly.io では自動で `fly-client-ip` になる |
+| `CAISSA_RATE_LIMIT_MAX_REQUESTS` | `60` | IP 単位の 1 分あたり API リクエスト上限。超過時は `429 (rate_limit_exceeded)` |
 | `CAISSA_API_KEY` | *(未設定)* | 設定すると `/api/*` で `Authorization: Bearer <key>` または `x-api-key: <key>`、WebSocket で `?api_key=<key>` を必須化（未認証は `401` / 接続拒否） |
