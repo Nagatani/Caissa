@@ -235,6 +235,10 @@ defmodule CaissaWeb.RoomLive do
     end
   end
 
+  defp presence_label(:disconnected), do: "再接続待ち"
+  defp presence_label(:substituted), do: "ボットが代打中"
+  defp presence_label(:left), do: "退出"
+
   defp can_change_bots?(room, player_id) do
     # Both are nil before the page connects
     room.status != :playing and player_id != nil and room.host_id == player_id
@@ -575,7 +579,7 @@ defmodule CaissaWeb.RoomLive do
                               id={"player-presence-#{idx + 1}"}
                               class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300"
                             >
-                              {if(player.presence == :left, do: "退出", else: "再接続待ち")}
+                              {presence_label(player.presence)}
                             </span>
                           </div>
                           <div class="text-xs text-slate-500 dark:text-slate-400">

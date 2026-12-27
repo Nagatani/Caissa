@@ -140,13 +140,16 @@ defmodule Caissa.Room.Manager do
 
   @doc """
   Executes a game action for a player in the given room.
+
+  With `substitute: true`, which bots use when standing in for a disconnected player, the
+  action is only accepted while that player is still away.
   """
-  @spec perform_action(String.t(), String.t(), term()) ::
+  @spec perform_action(String.t(), String.t(), term(), keyword()) ::
           {:ok, Server.snapshot()} | {:error, atom() | String.t()}
-  def perform_action(room_id, player_id, action)
+  def perform_action(room_id, player_id, action, opts \\ [])
       when is_binary(room_id) and is_binary(player_id) do
     with {:ok, pid} <- fetch_room_pid(room_id) do
-      safe_call(fn -> Server.perform_action(pid, player_id, action) end)
+      safe_call(fn -> Server.perform_action(pid, player_id, action, opts) end)
     end
   end
 

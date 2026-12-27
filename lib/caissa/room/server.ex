@@ -11,8 +11,9 @@ defmodule Caissa.Room.Server do
   A player owns a *seat*; the LiveView or Channel process showing the room is only a
   *connection* to it. Joining with a `:connection` pid monitors that process. When a
   seat has no connection left, it is kept for `:disconnect_timeout_ms` so the player can
-  come back after a reload or a network drop. After that the seat is vacated or, during
-  a match, forfeited.
+  come back after a reload or a network drop. After that the seat is vacated. During a
+  match it is forfeited, or played by a bot until the player returns, depending on the
+  game's `disconnect_policy/0`.
 
   ## Bots
 
@@ -61,9 +62,10 @@ defmodule Caissa.Room.Server do
 
   @typedoc """
   `:left` players gave up their seat during or after a match. They stay listed until the
-  next match so results can still show their name.
+  next match so results can still show their name. `:substituted` players are away, with a
+  bot playing for them.
   """
-  @type presence :: :connected | :disconnected | :left
+  @type presence :: :connected | :disconnected | :substituted | :left
 
   @type player :: %{
           id: String.t(),
@@ -142,10 +144,12 @@ defmodule Caissa.Room.Server do
     call(room_or_pid, {:remove_bot, host_id, bot_id})
   end
 
-  @spec perform_action(String.t() | pid(), String.t(), term()) ::
+  @spec perform_action(String.t() | pid(), String.t(), term(), keyword()) ::
           {:ok, snapshot()} | {:error, atom() | String.t()}
-  def perform_action(room_or_pid, player_id, action) do
-    call(room_or_pid, {:action, player_id, action})
+  def perform_action(room_or_pid, player_id, action, opts \\ []) do
+    if Keyword.get(opts, :substitute, false),
+      do: call(room_or_pid, {:substitute_action, player_id, action}),
+      else: call(room_or_pid, {:action, player_id, action})
   end
 
   @spec reset(String.t() | pid(), String.t()) :: {:ok, snapshot()} | {:error, atom()}
@@ -248,7 +252,7 @@ defmodule Caissa.Room.Server do
     with :ok <- check_bot_change(status, data, host_id),
          :ok <- check_bot_support(data),
          {:ok, data} <- take_seat(status, data, bot),
-         {:ok, pid} <- Bot.start(data.room_id, bot.id) do
+         {:ok, pid} <- Bot.start(data.room_id, bot.id, :owner) do
       {status, data, actions} = start_if_full(status, connect(data, bot.id, pid))
       commit(from, status, data, actions)
     else
@@ -281,13 +285,22 @@ defmodule Caissa.Room.Server do
     reply_error(from, :game_not_finished)
   end
 
+  # The player may have returned while the bot's request was on its way
+  def handle_event({:call, from}, {:substitute_action, player_id, action}, status, data) do
+    if substituted?(data, player_id) do
+      handle_event({:call, from}, {:action, player_id, action}, status, data)
+    else
+      reply_error(from, :seat_taken_back)
+    end
+  end
+
   def handle_event({:call, from}, {:action, player_id, action}, :playing, data) do
     with true <- seated?(data, player_id),
          {:ok, status, data, actions} <-
            advance_game(data, & &1.handle_action(data.game_state, player_id, action)) do
       commit(from, status, data, actions,
         lobby?: status != :playing,
-        activity?: not bot?(data, player_id)
+        activity?: Enum.any?(humans(data), &(&1.id == player_id))
       )
     else
       false -> reply_error(from, :not_a_player)
@@ -308,26 +321,35 @@ defmodule Caissa.Room.Server do
     {player_id, connections} = Map.pop(data.connections, ref)
     data = %{data | connections: connections}
 
-    if seated?(data, player_id) and player_id not in Map.values(connections) do
-      data = update_player(data, player_id, &%{&1 | presence: :disconnected})
-      broadcast_room(data, {:room_updated, to_snapshot(status, data)})
-      timer = {{:timeout, {:seat, player_id}}, data.disconnect_timeout_ms, :expired}
-      {:keep_state, data, [timer]}
-    else
-      {:keep_state, data}
+    cond do
+      not seated?(data, player_id) or player_id in Map.values(connections) ->
+        {:keep_state, data}
+
+      # The bot standing in has crashed, and another one would do the same
+      substituted?(data, player_id) ->
+        give_up_seat(status, data, player_id)
+
+      true ->
+        data = update_player(data, player_id, &%{&1 | presence: :disconnected})
+        broadcast_room(data, {:room_updated, to_snapshot(status, data)})
+        timer = {{:timeout, {:seat, player_id}}, data.disconnect_timeout_ms, :expired}
+        {:keep_state, data, [timer]}
     end
   end
 
   def handle_event(:info, _message, _status, _data), do: :keep_state_and_data
 
   def handle_event({:timeout, {:seat, player_id}}, :expired, status, data) do
-    {status, data, actions} = vacate_seat(status, data, player_id)
-    broadcast_room(data, {:room_updated, to_snapshot(status, data)})
-    broadcast_lobby(status, data)
-
-    # Losing a player is not activity, so the idle timer only changes once nobody is left
-    idle = if humans(data) == [], do: [idle_timer(data)], else: []
-    {:next_state, status, data, idle ++ actions}
+    with :playing <- status,
+         false <- bot?(data, player_id),
+         :bot <- Games.disconnect_policy(data.game_module),
+         {:ok, pid} <- Bot.start(data.room_id, player_id, :substitute) do
+      data = update_player(data, player_id, &%{&1 | presence: :substituted})
+      data = put_in(data.connections[Process.monitor(pid)], player_id)
+      player_gone(status, data, [])
+    else
+      _ -> give_up_seat(status, data, player_id)
+    end
   end
 
   # Does not count as activity either: a game advancing on timers alone must still close
@@ -355,6 +377,19 @@ defmodule Caissa.Room.Server do
   def terminate(reason, _status, data) do
     unless reason in [:normal, :shutdown], do: announce_closed(data)
     :ok
+  end
+
+  defp give_up_seat(status, data, player_id) do
+    {status, data, actions} = vacate_seat(status, data, player_id)
+    player_gone(status, data, actions)
+  end
+
+  # Losing a player is not activity, so the idle timer only changes once nobody is left
+  defp player_gone(status, data, actions) do
+    broadcast_room(data, {:room_updated, to_snapshot(status, data)})
+    broadcast_lobby(status, data)
+    idle = if humans(data) == [], do: [idle_timer(data)], else: []
+    {:next_state, status, data, idle ++ actions}
   end
 
   # Seats
@@ -418,6 +453,7 @@ defmodule Caissa.Room.Server do
   defp mark_left(data, player_id), do: update_player(data, player_id, &%{&1 | presence: :left})
 
   defp connect(data, player_id, connection) do
+    data = if substituted?(data, player_id), do: dismiss_substitute(data, player_id), else: data
     data = update_player(data, player_id, &%{&1 | presence: :connected})
 
     if is_pid(connection) do
@@ -427,12 +463,28 @@ defmodule Caissa.Room.Server do
     end
   end
 
+  # While a player is away, the bot is their only connection. It stops by itself once it
+  # sees that the player is back
+  defp dismiss_substitute(data, player_id) do
+    {refs, connections} = Map.split_with(data.connections, fn {_ref, id} -> id == player_id end)
+    for {ref, _id} <- refs, do: Process.demonitor(ref, [:flush])
+    %{data | connections: connections}
+  end
+
   defp active_players(data), do: Enum.reject(data.players, &(&1.presence == :left))
   defp seated?(data, player_id), do: Enum.any?(active_players(data), &(&1.id == player_id))
   defp enough_players?(data), do: valid_count?(data, length(active_players(data)))
   defp valid_count?(data, count), do: Games.valid_player_count?(data.game_module, count)
 
-  defp humans(data), do: Enum.reject(active_players(data), & &1.bot?)
+  # Players who are present or expected back, not counting any bots
+  defp humans(data) do
+    Enum.reject(active_players(data), &(&1.bot? or &1.presence == :substituted))
+  end
+
+  defp substituted?(data, player_id) do
+    Enum.any?(data.players, &(&1.id == player_id and &1.presence == :substituted))
+  end
+
   defp bot?(data, player_id), do: Enum.any?(data.players, &(&1.id == player_id and &1.bot?))
 
   defp check_bot_change(:playing, _data, _host_id), do: {:error, :game_in_progress}
@@ -556,7 +608,14 @@ defmodule Caissa.Room.Server do
 
   defp finish(data, result) do
     cancels = for name <- Map.keys(data.timers), do: {{:timeout, {:game, name}}, :cancel}
-    {:finished, %{data | game_result: result, timers: %{}}, cancels}
+
+    # Bots only stand in until the end of the match
+    players =
+      Enum.map(data.players, fn player ->
+        if player.presence == :substituted, do: %{player | presence: :left}, else: player
+      end)
+
+    {:finished, %{data | players: players, game_result: result, timers: %{}}, cancels}
   end
 
   # Turns the effects requested by a game into state machine timers

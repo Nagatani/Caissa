@@ -123,12 +123,12 @@ curl -X POST http://localhost:4000/api/rooms \
 
 #### 切断と再接続
 - 接続が切れても席は 1 分間残ります。その間に `reconnect_token` を付けて参加し直すと、同じ席に戻れます。`name` を省略すると、元の名前のままになります。
-- 時間内に戻らなければ、待機中は席が空き、対局中は棄権になります。
+- 時間内に戻らなければ、待機中は席が空き、対局中は棄権になります。ただし、代打に対応したゲーム（4色リバーシ、数字選び）では、戻るまでボットが代わりに操作します。
 - `room.active_players` は、今操作できるプレイヤーの ID の配列です。同時手番のゲームでは複数になります。
 - `room.timers` は制限時間の配列です: `[{"name": "turn", "expires_at": "...", "remaining_ms": 12000}]`。残り時間の表示には、端末の時計のずれに影響されない `remaining_ms` を使ってください。
 - 非公開情報のあるゲームでは、`room.game_state` の内容が受け取る人によって異なります。ロビーと REST API には、観戦者と同じ公開情報だけが含まれます。
 - `room.players[].is_bot` は、ボットなら `true` です。ゲームがボットに対応しているかは、ゲーム一覧の `supports_bots` で分かります。
-- `room.players[].presence` は `"connected"` / `"disconnected"`（再接続待ち）/ `"left"`（退出済み）のいずれかです。
+- `room.players[].presence` は `"connected"` / `"disconnected"`（再接続待ち）/ `"substituted"`（ボットが代打中。戻れば席に復帰できる）/ `"left"`（退出済み）のいずれかです。
 
 ### 三目並べ (`tic_tac_toe`) の `game_state` JSON 形式
 

@@ -38,6 +38,7 @@ mix caissa.gen.game treasure_hunt --players 2..4
 | `handle_timeout(game_state, timer_name)` | 任意 | 自分で開始したタイマーが切れたときの処理。タイマーを使うゲームでは必須 |
 | `active_players(game_state) :: [player_id]` | 任意 | 今操作できる人（表示用）。未実装なら `current_turn` を使う |
 | `bot_actions(game_state, player_id) :: [action]` | 任意 | ボットが選べる手の一覧（1 つ以上）。実装すると、ホストがボットを追加できる。ボットはこの中からランダムに選ぶため、良い手だけを返せば強くなる。渡される状態は `view_state/2` を通したもの |
+| `disconnect_policy() :: :forfeit \| :bot` | 任意 | 対局中に切断した人が時間内に戻らないときの扱い。`:forfeit`（デフォルト）は棄権、`:bot` は本人が戻るまでボットが代打する。`:bot` には `bot_actions/2` も必要。自分で退出した場合は常に棄権 |
 | `view_state(game_state, viewer) :: game_state` | 任意 | 他人の手札など、`viewer`（プレイヤー ID または `:spectator`）に見せない情報を隠す |
 
 ### 実装例（スケルトン: `Caissa.Games.Reversi`）

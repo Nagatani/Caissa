@@ -15,6 +15,7 @@ defmodule Caissa.Games.NumberPick do
 
     * A round ends as soon as everyone has picked, or when the `:round` timer expires.
     * `view_state/2` hides other players' picks until they are revealed.
+    * A bot takes over for a player who disconnects.
     * Leavers are removed from play and rank below everyone else, the earliest last.
   """
 
@@ -126,6 +127,10 @@ defmodule Caissa.Games.NumberPick do
   end
 
   def check_status(_state), do: :ongoing
+
+  # Skipping or removing one player would affect everyone else's match
+  @impl true
+  def disconnect_policy, do: :bot
 
   @impl true
   def bot_actions(state, _player_id) do

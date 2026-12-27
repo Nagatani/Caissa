@@ -101,6 +101,16 @@ defmodule Caissa.Games do
   def supports_bots?(mod), do: implements?(mod, :bot_actions, 2)
 
   @doc """
+  Returns what happens to players who disconnect during a match and do not return in time.
+  """
+  @spec disconnect_policy(module()) :: :forfeit | :bot
+  def disconnect_policy(mod) do
+    if supports_bots?(mod) and implements?(mod, :disconnect_policy, 0),
+      do: mod.disconnect_policy(),
+      else: :forfeit
+  end
+
+  @doc """
   Restricts a room snapshot to what `viewer` may see.
 
   Snapshots from `Caissa.Room.Manager` and PubSub contain the full game state. Apply this
