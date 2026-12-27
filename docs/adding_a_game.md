@@ -15,6 +15,14 @@ Caissa では、ルーム管理・プレイヤー管理・PubSub 同期などの
 
 `lib/caissa/games/` ディレクトリ配下に新しいモジュールを作成し、`@behaviour Caissa.Game.Behaviour` を宣言します。
 
+### 雛形から始める
+
+```bash
+mix caissa.gen.game treasure_hunt --players 2..4
+```
+
+制限時間・途中離脱・順位に対応した、すぐ動くゲームとテストを作ります。例のルールを自分のものに書き換えてください。
+
 ### 実装が必要なコールバック
 
 | コールバック | 必須 | 説明 |
@@ -225,5 +233,6 @@ mix precommit
 - [ ] `Caissa.Game.Behaviour` の 4 つの必須コールバック（+ `metadata/0`, 外部 API 用に `serialize_state/1`, `parse_action/1`）を実装した
 - [ ] `lib/caissa/games.ex` の `@games` に追加した
 - [ ] `test/caissa/games/` にユニットテストを追加した
+- [ ] `test/caissa/games/conformance_test.exs` に追加した（ランダムな対局で、例外・JSON 変換・進行の停止・順位の漏れを確認する。追加しないとテストが失敗する）
 - [ ] （LiveView 対応する場合）`CaissaWeb.GameBoards` と `CaissaWeb.GamePresentation` に対応し、LiveView テストを追加した
 - [ ] `mix precommit` を実行し、コンパイル警告ゼロ・フォーマット済み・全テスト通過を確認した
