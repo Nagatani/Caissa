@@ -145,6 +145,35 @@ defmodule CaissaWeb.RoomLiveTest do
     assert has_element?(host, "#game-rankings li:nth-child(3)", "Second")
   end
 
+  test "simultaneous picks stay hidden until everyone has chosen", %{conn: conn} do
+    {:ok, room_id} = Manager.create_room(game_id: "number_pick")
+    on_exit(fn -> Manager.close_room(room_id) end)
+
+    [a, b, c] =
+      for name <- ~w(A B C) do
+        {:ok, view, _html} = live(conn, ~p"/rooms/#{room_id}?name=#{name}")
+        view
+      end
+
+    a |> element("#start-game-btn") |> render_click()
+    {:ok, spectator, _html} = live(conn, ~p"/rooms/#{room_id}?name=Late")
+    a |> element("#pick-4") |> render_click()
+
+    assert has_element?(a, "#pick-4[aria-pressed=true]")
+    assert has_element?(b, "#number-pick-scores", "選択済み")
+    refute has_element?(b, "#pick-4[aria-pressed=true]")
+    refute has_element?(spectator, "#number-pick-scores td", "4")
+    assert has_element?(b, "#turn-message", "あなたの番です")
+    assert has_element?(a, "#turn-message", "他の2人を待っています")
+
+    b |> element("#pick-2") |> render_click()
+    c |> element("#pick-2") |> render_click()
+
+    assert has_element?(spectator, "#number-pick-scores td", "4")
+    assert has_element?(b, "#number-pick-scores tr:first-child", "+4")
+    assert has_element?(b, "#timer-reveal")
+  end
+
   test "redirects to lobby when visiting a nonexistent room", %{conn: conn} do
     assert {:error, {:live_redirect, %{to: "/", flash: %{"error" => _}}}} =
              live(conn, ~p"/rooms/NO-SUCH-ROOM")

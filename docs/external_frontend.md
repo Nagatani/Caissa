@@ -248,3 +248,13 @@ CAISSA_ALLOWED_ORIGINS="https://play.example.com,https://*.trusted.example.com"
 - `scores`: 色ごとの石数
 - `last_move` / `last_flipped`: 直前に置いたマスと、裏返ったマス
 - `skipped_player`: 直前に時間切れで飛ばされた人（なければ `null`）
+
+### 数字選び (`number_pick`) の `game_state` JSON 形式
+
+アクション: `{"type": "pick", "number": 1〜max_number}`（1回につき1度だけ。変更不可）
+
+- `phase`: `"picking"`（選択中）/ `"reveal"`（結果の表示中）/ `"over"`（終了）
+- `round` / `rounds` / `max_number`: 現在の回、全体の回数、選べる最大の数字
+- `picks`: 選んだ人だけを含む、プレイヤー ID と数字の対応。選択中は、他の人の値が `"hidden"` になる
+- `gains` / `scores`: 今回の得点（結果の表示中のみ）と合計点
+- `order`: 参加中のプレイヤー（対局から抜けた人は含まない）

@@ -117,7 +117,7 @@ def handle_timeout(state, :turn), do: {:ok, skip_turn(state), [{:timer, :turn, 3
 
 **非公開情報**は `view_state/2` で隠します。返す状態は、元の状態と同じ形にしてください。この結果だけが LiveView・Channels・REST に渡ります。
 
-3 つを組み合わせた最小の例は [`test/support/secret_game.ex`](../test/support/secret_game.ex) にあります。
+組み合わせた実例は [`Caissa.Games.NumberPick`](../lib/caissa/games/number_pick.ex) です。
 
 3人以上・制限時間・離脱・順位の実例は [`Caissa.Games.ColorReversi`](../lib/caissa/games/color_reversi.ex) を参照してください。
 
