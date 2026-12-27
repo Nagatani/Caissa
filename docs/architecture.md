@@ -41,33 +41,54 @@ flowchart TD
 | `Caissa.Games.TicTacToe` | `lib/caissa/games/tic_tac_toe.ex` | `Behaviour` のリファレンス実装（3×3 三目並べ） |
 | `Caissa.Room.Registry` | `lib/caissa/room/registry.ex` | 文字列 `room_id` と `Caissa.Room.Server` の PID を 1対1 で紐づけるユニーク Registry |
 | `Caissa.Room.Supervisor` | `lib/caissa/room/supervisor.ex` | ルームプロセスを動的生成・監視する `DynamicSupervisor` |
-| `Caissa.Room.Server` | `lib/caissa/room/server.ex` | 個別ルームの状態管理・タイムアウト制御・PubSub ブロードキャストを担う `GenServer` |
-| `Caissa.Room.Manager` | `lib/caissa/room/manager.ex` | LiveView 等から呼び出す公開ファサード API（作成・参加・アクション・リセット・一覧・購読） |
+| `Caissa.Room.Server` | `lib/caissa/room/server.ex` | 個別ルームの状態管理・席と接続の管理・タイムアウト制御・PubSub ブロードキャストを担う状態機械（`:gen_statem`） |
+| `Caissa.Room.Manager` | `lib/caissa/room/manager.ex` | LiveView 等から呼び出す公開ファサード API（作成・参加・開始・アクション・退出・再戦・一覧・購読） |
 
 ---
 
 ## ルームのライフサイクルと自動メモリ解放
 
+`Caissa.Room.Server` は `:gen_statem` による状態機械です。
+
 ```mermaid
 stateDiagram-v2
     [*] --> waiting: ルーム作成 (Manager.create_room)
-    waiting --> playing: 必要人数が揃う (init_state/1 実行)
+    waiting --> playing: 満員になる、またはホストが開始 (Manager.start_game)
     playing --> playing: 有効なアクション (check_status == :ongoing)
-    playing --> finished: 勝敗決定 or 引き分け
-    finished --> playing: 再戦リセット (Manager.reset_room)
-    waiting --> [*]: 無操作タイムアウト (:normal 終了)
-    playing --> [*]: 無操作タイムアウト (:normal 終了)
-    finished --> [*]: 無操作タイムアウト (:normal 終了)
+    playing --> finished: 勝敗決定・引き分け・離脱による終了
+    finished --> playing: 再戦 (Manager.reset_room)
+    waiting --> [*]: 無操作タイムアウト
+    playing --> [*]: 無操作タイムアウト
+    finished --> [*]: 無操作タイムアウト
 ```
 
+### 対局の開始
+- 最大人数に達すると自動で開始します。2人固定のゲームは、2人目の参加で始まります。
+- 最小人数以上が揃うと、**ホスト**（最も早く席に着いた人）が開始できます。ホストが抜けると、次の人に引き継がれます。
+- 対局中に来た人は `:game_in_progress` となり、観戦モードで入室します。
+
+### 席と接続
+プレイヤーが持つのは「席」で、画面を表示している LiveView / Channel のプロセスは、その席への「接続」です。
+
+- `Manager.join_room(room_id, player, connection: self())` で接続すると、ルームがそのプロセスを監視します。
+- 接続がすべて切れても、席は `disconnect_timeout_ms`（デフォルト 1 分）の間残り、`presence` が `:disconnected` になります。
+- 戻らなければ席を手放します（`Manager.leave_room/2` で退出した場合も同じです）。
+  - 待機中: 席が空く
+  - 対局中: ゲームが `handle_player_left/2` を実装していれば続行を任せる。なければ、残り 1 人ならその人の勝ち、2 人以上なら `:aborted`（中断）
+  - 終局後: 結果表示のため `:left` として残り、次の参加者か再戦の開始時に一覧から外れる
+- `player_id` は公開情報なので、席に戻るには署名付きトークン（`CaissaWeb.Seat`）が必要です。LiveView ではタブごとの `sessionStorage` に保存するため、リロードでは同じ席に戻り、別タブなら別のプレイヤーとして参加できます。
+
+### 障害の分離
+- ゲームモジュールで例外が起きた場合や、戻り値が不正だった場合は、ルームが捕捉して `{:error, :game_error}` を返します。盤面は直前の状態のままです。
+- ルームは `restart: :temporary` で、異常終了しても再起動しません。再起動の回数がスーパーバイザーの上限に数えられ、無関係なルームまで終了するのを防ぐためです。異常終了時は `:room_closed` を通知します。
+
 ### 無操作タイムアウトの仕組み
-- `Caissa.Room.Server` は `use GenServer, restart: :transient` で起動されます。
 - 参加・アクション・リセットが**成功する**たびにタイマー（デフォルト 30 分、`idle_timeout_ms` オプションで変更可能）をリセットします。拒否された操作（満員時の参加や手番外の操作など）では延長されません。
 - プレイヤーが 1 人もいないルームには、短い `empty_timeout_ms`（デフォルト 5 分）が適用されます。最初の 1 人が参加した時点で `idle_timeout_ms` に切り替わります。
 - 無操作のままタイムアウトすると、以下の順序で安全に終了します：
   1. `Registry.unregister/2` で即座に登録を解除
   2. `"caissa:room:#{room_id}"` と `"caissa:lobby"` トピックへ `{:room_closed, room_id}` をブロードキャスト
-  3. `{:stop, :normal, state}` を返して正常終了（`restart: :transient` のため再起動されずメモリが解放される）
+  3. `{:stop, :normal}` を返して正常終了（メモリが解放される）
 
 ---
 
@@ -81,6 +102,6 @@ stateDiagram-v2
 これらは内部用のトピックです。外部クライアントが参加する Phoenix Channels のトピック（`"lobby"` / `"room:<id>"`）とは、意図的に名前を分けています。Channel プロセスは参加したトピックを自動で購読するため、同じ名前にすると更新が二重に届きます。
 
 ### 複数タブ対戦と観戦モード
-- `CaissaWeb.RoomLive` は WebSocket 接続時（`connected?(socket)`）にタブごとに独立した `player_id` を採番します。
+- `CaissaWeb.RoomLive` は WebSocket 接続時（`connected?(socket)`）に、タブごとに独立した `player_id` を採番します（席のトークンがあれば元の `player_id` に戻ります）。
 - そのため、同じブラウザの別タブで同じルーム URL (`/rooms/:id`) を開くだけで 2 人目のプレイヤーとして参加し、対戦を開始できます。
-- ルームが定員に達している場合、`Manager.join_room/2` は `{:error, :room_full}` を返し、`RoomLive` は自動的に **観戦モード**（盤面の操作は無効、リアルタイム更新のみ受信）へ切り替えます。
+- ルームが定員に達しているか対局中の場合、`Manager.join_room/3` は `{:error, :room_full}` / `{:error, :game_in_progress}` を返し、`RoomLive` は自動的に **観戦モード**（盤面の操作は無効、リアルタイム更新のみ受信）へ切り替えます。

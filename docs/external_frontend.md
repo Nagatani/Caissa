@@ -58,6 +58,8 @@ curl -X POST http://localhost:4000/api/rooms \
     "status": "waiting",
     "min_players": 2,
     "max_players": 2,
+    "host_id": null,
+    "can_start": false,
     "players": [],
     "game_result": null,
     "game_state": null,
@@ -96,18 +98,28 @@ curl -X POST http://localhost:4000/api/rooms \
       "room": { ... }
     }
     ```
-    ※ 定員到達後に参加した場合は `role_mode: "spectator"`（観戦モード）として入室します。`player_id` のなりすましを防ぐため、再接続にはサーバー発行の署名付き `reconnect_token` のみ受け付けます。
+    ※ 定員到達後、または対局中に参加した場合は `role_mode: "spectator"`（観戦モード）として入室します。`player_id` のなりすましを防ぐため、再接続にはサーバー発行の署名付き `reconnect_token` のみ受け付けます。
   - 失敗応答: `{"reason": "room_not_found"}`
 - **クライアント → サーバー**:
   - `"action"`: ゲーム固有のアクション JSON（三目並べの場合は `{"type": "place", "position": 4}`、`0..8`）
     - 成功応答: `{"room": {...}}`
     - 失敗応答: `{"reason": "not_your_turn" | "cell_already_taken" | "spectator_cannot_act" | ...}`
+  - `"start"`: `{}`（最大人数に達する前に開始する。`room.can_start` が `true` のとき、`room.host_id` のプレイヤーのみ実行可）
+    - 失敗応答: `{"reason": "not_host" | "not_enough_players" | "game_already_started" | "spectator_cannot_start"}`
+  - `"leave"`: `{}`（席を手放し、観戦に切り替わる。対局中は棄権になる）
   - `"reset"`: `{}`（対局終了後 `status == "finished"` のみ実行可。プレイヤーのみ実行可）
     - 成功応答: `{"room": {...}}`
     - 失敗応答: `{"reason": "game_not_finished" | "spectator_cannot_reset"}`
 - **サーバー → クライアント (Push)**:
   - `"room_updated"`: `{"room": {...}}`
   - `"room_closed"`: `{"room_id": "A7K2M9"}`
+
+未定義のイベントには `{"reason": "unknown_event"}` を返します。
+
+#### 切断と再接続
+- 接続が切れても席は 1 分間残ります。その間に `reconnect_token` を付けて参加し直すと、同じ席に戻れます。`name` を省略すると、元の名前のままになります。
+- 時間内に戻らなければ、待機中は席が空き、対局中は棄権になります。
+- `room.players[].presence` は `"connected"` / `"disconnected"`（再接続待ち）/ `"left"`（退出済み）のいずれかです。
 
 ### 三目並べ (`tic_tac_toe`) の `game_state` JSON 形式
 
@@ -128,7 +140,8 @@ curl -X POST http://localhost:4000/api/rooms \
 - `game_result`:
   - 対局中: `{"type": "ongoing"}`
   - 引き分け: `{"type": "draw"}`
-  - 勝敗決定: `{"type": "winner", "winner_id": "p_1"}`
+  - 勝敗決定: `{"type": "winner", "winner_id": "p_1"}`（相手の棄権による勝利を含む）
+  - 中断: `{"type": "aborted"}`（離脱により続行できなくなった場合）
 
 ---
 

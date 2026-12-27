@@ -693,7 +693,12 @@
         try {
           const res = await state.socket.join(topic, {
             name: elPlayerName.value.trim(),
+            // Return to the same seat after a reload or a dropped connection
+            reconnect_token: sessionStorage.getItem(`caissa:${roomId}`) || undefined,
           });
+          if (res.reconnect_token) {
+            sessionStorage.setItem(`caissa:${roomId}`, res.reconnect_token);
+          }
           state.currentRoomTopic = topic;
           state.playerId = res.player_id;
           state.roleMode = res.role_mode;
@@ -748,7 +753,10 @@
                 ? "あなたの勝利です！"
                 : `${winner ? winner.name : "プレイヤー"} さんの勝利！`;
           } else {
-            elTurnBanner.textContent = "引き分けです！";
+            elTurnBanner.textContent =
+              room.game_result && room.game_result.type === "aborted"
+                ? "対局は中断されました"
+                : "引き分けです！";
           }
         } else if (isMyTurn) {
           elTurnBanner.classList.add("my-turn");

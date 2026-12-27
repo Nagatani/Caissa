@@ -45,6 +45,7 @@ defmodule Caissa.Room.Manager do
       per owner to `max_rooms_per_owner/0`; never exposed in snapshots
     * `:idle_timeout_ms` - Idle timeout in milliseconds (defaults to 30 minutes)
     * `:empty_timeout_ms` - Timeout for rooms with 0 players (defaults to 5 minutes)
+    * `:disconnect_timeout_ms` - How long a disconnected player keeps their seat (defaults to 1 minute)
   """
   @spec create_room(keyword()) :: {:ok, String.t()} | {:error, term()}
   def create_room(opts \\ []) do
@@ -67,7 +68,8 @@ defmodule Caissa.Room.Manager do
         ] ++
           maybe_opt(opts, :owner) ++
           maybe_opt(opts, :idle_timeout_ms) ++
-          maybe_opt(opts, :empty_timeout_ms)
+          maybe_opt(opts, :empty_timeout_ms) ++
+          maybe_opt(opts, :disconnect_timeout_ms)
 
       case RoomSupervisor.start_room(server_opts) do
         {:ok, _pid} -> {:ok, room_id}
@@ -78,13 +80,37 @@ defmodule Caissa.Room.Manager do
   end
 
   @doc """
-  Joins a player to an existing room.
+  Joins a player to an existing room, or reconnects them to their seat.
+
+  Pass `connection: pid` to tie the seat to a process such as a LiveView or Channel. Once
+  it exits, the player has `:disconnect_timeout_ms` to come back. Without it the seat is
+  held until `leave_room/2`.
   """
-  @spec join_room(String.t(), %{id: String.t(), name: String.t()}) ::
+  @spec join_room(String.t(), %{id: String.t(), name: String.t()}, keyword()) ::
           {:ok, Server.snapshot()} | {:error, atom()}
-  def join_room(room_id, %{id: _id, name: _name} = player) when is_binary(room_id) do
+  def join_room(room_id, %{id: _id, name: _name} = player, opts \\ []) when is_binary(room_id) do
     with {:ok, pid} <- fetch_room_pid(room_id) do
-      safe_call(fn -> Server.join(pid, player) end)
+      safe_call(fn -> Server.join(pid, player, Keyword.get(opts, :connection)) end)
+    end
+  end
+
+  @doc """
+  Gives up a player's seat. During a match this forfeits the game.
+  """
+  @spec leave_room(String.t(), String.t()) :: {:ok, Server.snapshot()} | {:error, atom()}
+  def leave_room(room_id, player_id) when is_binary(room_id) and is_binary(player_id) do
+    with {:ok, pid} <- fetch_room_pid(room_id) do
+      safe_call(fn -> Server.leave(pid, player_id) end)
+    end
+  end
+
+  @doc """
+  Starts the match before the room is full. Only the host can do this.
+  """
+  @spec start_game(String.t(), String.t()) :: {:ok, Server.snapshot()} | {:error, atom()}
+  def start_game(room_id, player_id) when is_binary(room_id) and is_binary(player_id) do
+    with {:ok, pid} <- fetch_room_pid(room_id) do
+      safe_call(fn -> Server.start_game(pid, player_id) end)
     end
   end
 
@@ -115,7 +141,7 @@ defmodule Caissa.Room.Manager do
   @doc """
   Fetches the current state snapshot of a room.
   """
-  @spec get_room_state(String.t()) :: {:ok, Server.snapshot()} | {:error, :room_not_found}
+  @spec get_room_state(String.t()) :: {:ok, Server.snapshot()} | {:error, atom()}
   def get_room_state(room_id) when is_binary(room_id) do
     with {:ok, pid} <- fetch_room_pid(room_id) do
       safe_call(fn -> {:ok, Server.get_state(pid)} end)
@@ -236,5 +262,7 @@ defmodule Caissa.Room.Manager do
     :exit, {:noproc, _} -> {:error, :room_not_found}
     :exit, {:normal, _} -> {:error, :room_not_found}
     :exit, {:shutdown, _} -> {:error, :room_not_found}
+    # The room crashed or did not answer in time; do not take the caller down with it
+    :exit, _ -> {:error, :room_unavailable}
   end
 end

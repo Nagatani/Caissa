@@ -5,8 +5,7 @@ defmodule CaissaWeb.LobbyLive do
   alias Caissa.Room.Manager
   alias CaissaWeb.ClientIP
   alias CaissaWeb.RoomCreation
-
-  @random_titles ~w(Knight Rook Bishop Queen King Pawn Tactician Strategist)
+  alias CaissaWeb.Seat
 
   @impl true
   def mount(_params, _session, socket) do
@@ -50,7 +49,7 @@ defmodule CaissaWeb.LobbyLive do
   @impl true
   def handle_event("create_room", %{"lobby" => params}, socket) do
     game_id = Map.get(params, "game_id", Games.metadata(Games.default_game()).id)
-    player_name = resolve_player_name(Map.get(params, "player_name", ""))
+    player_name = Seat.resolve_name(Map.get(params, "player_name", ""))
 
     case RoomCreation.create(socket.assigns.client_ip, game_id) do
       {:ok, room_id} ->
@@ -79,7 +78,7 @@ defmodule CaissaWeb.LobbyLive do
 
   @impl true
   def handle_event("join_room", %{"room-id" => room_id}, socket) do
-    player_name = resolve_player_name(socket.assigns.player_name)
+    player_name = Seat.resolve_name(socket.assigns.player_name)
     {:noreply, push_navigate(socket, to: ~p"/rooms/#{room_id}?#{%{name: player_name}}")}
   end
 
@@ -99,19 +98,6 @@ defmodule CaissaWeb.LobbyLive do
     socket
     |> assign(:rooms_count, length(rooms))
     |> stream(:rooms, rooms, reset: true)
-  end
-
-  defp resolve_player_name(name) when is_binary(name) do
-    trimmed = String.trim(name)
-    if trimmed == "", do: generate_random_name(), else: String.slice(trimmed, 0, 24)
-  end
-
-  defp resolve_player_name(_), do: generate_random_name()
-
-  defp generate_random_name do
-    title = Enum.random(@random_titles)
-    number = Enum.random(10..99)
-    "#{title}-#{number}"
   end
 
   defp status_badge_classes(:waiting),

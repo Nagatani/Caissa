@@ -63,6 +63,66 @@ defmodule CaissaWeb.RoomLiveTest do
     assert has_element?(view2, "#cell-0", "空")
   end
 
+  defp reload(conn, room_id, token) do
+    conn
+    |> put_connect_params(%{"seats" => %{room_id => token}})
+    |> live(~p"/rooms/#{room_id}")
+  end
+
+  test "reloading returns to the same seat instead of taking a second one", %{conn: conn} do
+    room_id = setup_room()
+    {:ok, view1, _html} = live(conn, ~p"/rooms/#{room_id}?name=Alice")
+    assert_push_event(view1, "seat", %{room_id: ^room_id, token: token})
+    GenServer.stop(view1.pid)
+
+    {:ok, view1, _html} = reload(build_conn(), room_id, token)
+    assert has_element?(view1, "#player-slot-1", "Alice")
+    assert {:ok, %{status: :waiting, players: [_]}} = Manager.get_room_state(room_id)
+
+    {:ok, view2, _html} = live(build_conn(), ~p"/rooms/#{room_id}?name=Bob")
+    refute has_element?(view2, "#spectator-badge")
+    view1 |> element("#cell-0") |> render_click()
+    assert has_element?(view2, "#cell-0", "×")
+  end
+
+  test "a seat token from another room is not accepted", %{conn: conn} do
+    room_id = setup_room()
+    token = CaissaWeb.Seat.sign("OTHER", "p1")
+    {:ok, _} = Manager.join_room(room_id, %{id: "p1", name: "Alice"})
+    {:ok, _} = Manager.join_room(room_id, %{id: "p2", name: "Bob"})
+
+    {:ok, view, _html} = reload(conn, room_id, token)
+    assert has_element?(view, "#spectator-badge")
+  end
+
+  test "leaving during a match gives the opponent the win", %{conn: conn} do
+    room_id = setup_room()
+    {:ok, view1, _html} = live(conn, ~p"/rooms/#{room_id}?name=Alice")
+    {:ok, view2, _html} = live(build_conn(), ~p"/rooms/#{room_id}?name=Bob")
+
+    view1 |> element("#leave-room-btn") |> render_click()
+    assert_redirect(view1, "/")
+    assert has_element?(view2, "#game-status-banner", "あなたの勝利です")
+    assert has_element?(view2, "#player-presence-1", "退出")
+  end
+
+  test "only the host can start a match below the maximum player count", %{conn: conn} do
+    room_id = "MULTI-#{System.unique_integer([:positive])}"
+
+    {:ok, ^room_id} =
+      Manager.create_room(room_id: room_id, game_module: Caissa.Support.MultiGame)
+
+    on_exit(fn -> Manager.close_room(room_id) end)
+
+    {:ok, host, _html} = live(conn, ~p"/rooms/#{room_id}?name=Host")
+    refute has_element?(host, "#start-game-btn")
+    {:ok, guest, _html} = live(build_conn(), ~p"/rooms/#{room_id}?name=Guest")
+
+    assert has_element?(host, "#start-game-btn")
+    refute has_element?(guest, "#start-game-btn")
+    assert {:ok, %{can_start: true}} = Manager.get_room_state(room_id)
+  end
+
   test "redirects to lobby when visiting a nonexistent room", %{conn: conn} do
     assert {:error, {:live_redirect, %{to: "/", flash: %{"error" => _}}}} =
              live(conn, ~p"/rooms/NO-SUCH-ROOM")
