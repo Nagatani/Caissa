@@ -100,6 +100,14 @@ fly scale count 1
 
 ---
 
+## 自動デプロイ（GitHub Actions）
+
+`main` へ push すると、`.github/workflows/ci.yml` がテストと監査を実行し、**すべて成功した場合だけ** Fly.io へデプロイします（リポジトリのシークレット `FLY_API_TOKEN` が必要です）。
+
+デプロイすると対局中のルームが失われるため、`docs/`・`examples/`・`test/`・`.github/`・Markdown・`LICENSE` だけの変更ではデプロイしません。
+
+---
+
 ## 公開後の動作確認
 
 1. **ヘルスチェック**: `https://your-app-name.fly.dev/health` → `{"status":"ok"}`
