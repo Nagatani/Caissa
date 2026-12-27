@@ -200,7 +200,7 @@ channel.join().receive("ok", ({ player_id, role_mode, room }) => {
 - `serialize_state(game_state) :: map()`: 内部状態（タプルや整数キーマップ等）を JSON エンコード可能なマップへ変換
 - `parse_action(payload :: map()) :: {:ok, action} | {:error, reason}`: クライアントから送られた JSON マップをゲーム内部のアクション形式へ変換
 
-実装例は `lib/caissa/games/tic_tac_toe.ex` および `lib/caissa_web/room_serializer.ex` を参照してください。
+実装例は `lib/caissa/games/tic_tac_toe/game.ex` および `lib/caissa_web/room_serializer.ex` を参照してください。
 
 ---
 

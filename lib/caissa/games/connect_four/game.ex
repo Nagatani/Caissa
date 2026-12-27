@@ -2,26 +2,6 @@ defmodule Caissa.Games.ConnectFour do
   @moduledoc """
   Connect Four（四目並べ / 7列×6段）の `Caissa.Game.Behaviour` 実装サンプル。
 
-  ## Caissa サーバーへの組み込み手順
-
-  1. このファイルを Caissa 本体の `lib/caissa/games/connect_four.ex` へ配置します。
-  2. `lib/caissa/games.ex` の `@games` リストに `Caissa.Games.ConnectFour` を追加します。
-     ```elixir
-     @games [
-       Caissa.Games.TicTacToe,
-       Caissa.Games.Reversi,
-       Caissa.Games.Chess,
-       Caissa.Games.ConnectFour
-     ]
-     ```
-  3. サーバーを再起動すると、以下の外部 API へ自動的に対応します：
-     - `GET /api/games` に `id: "connect_four"` が返却される
-     - `POST /api/rooms` および WebSocket `"lobby"` の `"create_room"` で
-       `{"game_id": "connect_four"}` のルームが作成できる
-     - WebSocket `"room:<room_id>"` の `"action"` イベントで
-       `{"type": "drop", "column": 3}`（`0..6`）を受け付け、
-       更新後の盤面を `"room_updated"` として全参加者・観戦者へブロードキャストする
-
   ## ルール・内部表現
 
   - 先攻（1人目）は `:red`、後攻（2人目）は `:yellow`。

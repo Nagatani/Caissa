@@ -37,8 +37,9 @@ flowchart TD
 | モジュール | ファイル | 責務 |
 | --- | --- | --- |
 | `Caissa.Game.Behaviour` | `lib/caissa/game/behaviour.ex` | すべてのゲームルールが実装する共通インターフェース |
-| `Caissa.Games` | `lib/caissa/games.ex` | 利用可能なゲームモジュールの登録・文字列IDからの安全な解決・人数バリデーション |
-| `Caissa.Games.TicTacToe` | `lib/caissa/games/tic_tac_toe.ex` | `Behaviour` のリファレンス実装（3×3 三目並べ） |
+| `Caissa.Games` | `lib/caissa/games.ex` | `config/games.exs` に書かれたゲームモジュールの一覧・起動時の検査・文字列IDからの安全な解決・人数バリデーション |
+| `Caissa.Games.TicTacToe` | `lib/caissa/games/tic_tac_toe/game.ex` | `Behaviour` のリファレンス実装（3×3 三目並べ） |
+| `CaissaWeb.GameBoard` | `lib/caissa_web/game_board.ex` | ゲームごとの盤面（`<ゲーム>.Board`）の Behaviour と補助関数 |
 | `Caissa.Room.Registry` | `lib/caissa/room/registry.ex` | 文字列 `room_id` と `Caissa.Room.Server` の PID を 1対1 で紐づけるユニーク Registry |
 | `Caissa.Room.Supervisor` | `lib/caissa/room/supervisor.ex` | ルームプロセスを動的生成・監視する `DynamicSupervisor` |
 | `Caissa.Room.Server` | `lib/caissa/room/server.ex` | 個別ルームの状態管理・席と接続の管理・タイムアウト制御・PubSub ブロードキャストを担う状態機械（`:gen_statem`） |

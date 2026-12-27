@@ -1,46 +1,66 @@
 defmodule Caissa.Games do
   @moduledoc """
-  Registry of available board game implementations in Caissa.
+  Registry of available board game implementations in Caissa, listed in `config/games.exs`.
 
   Provides safe lookup from string identifiers to game modules without
   converting untrusted input to atoms.
   """
 
-  @games [
-    Caissa.Games.TicTacToe,
-    Caissa.Games.Reversi,
-    Caissa.Games.Chess,
-    Caissa.Games.ConnectFour,
-    Caissa.Games.ColorReversi,
-    Caissa.Games.NumberPick
-  ]
-
   @doc """
   Returns all registered game modules.
   """
   @spec list_games() :: [module()]
-  def list_games, do: @games
+  def list_games, do: Application.fetch_env!(:caissa, :games)
+
+  @doc """
+  Raises when the configured games cannot be used, so mistakes show up at startup with a
+  clear message instead of in the middle of a match.
+  """
+  @spec validate!() :: :ok
+  def validate! do
+    if list_games() == [], do: raise(ArgumentError, "config/games.exs must list a game")
+
+    for mod <- list_games(),
+        {function, arity} <- [
+          init_state: 1,
+          valid_players_count: 0,
+          handle_action: 3,
+          check_status: 1
+        ],
+        not implements?(mod, function, arity) do
+      raise ArgumentError,
+            "#{inspect(mod)} is listed in config/games.exs, but does not define " <>
+              "#{function}/#{arity}. Check the module name and Caissa.Game.Behaviour"
+    end
+
+    ids = Enum.map(list_games(), &metadata(&1).id)
+
+    case ids -- Enum.uniq(ids) do
+      [] -> :ok
+      [id | _] -> raise ArgumentError, "more than one game in config/games.exs has the ID #{id}"
+    end
+  end
 
   @doc """
   Returns metadata maps for all registered games.
   """
   @spec list_game_metadata() :: [map()]
   def list_game_metadata do
-    Enum.map(@games, &metadata/1)
+    Enum.map(list_games(), &metadata/1)
   end
 
   @doc """
   Returns the default game module.
   """
   @spec default_game() :: module()
-  def default_game, do: Caissa.Games.TicTacToe
+  def default_game, do: hd(list_games())
 
   @doc """
   Resolves a game string ID (e.g., `"tic_tac_toe"`) to its module.
   """
   @spec fetch_module(String.t()) :: {:ok, module()} | {:error, :unknown_game}
   def fetch_module(game_id) when is_binary(game_id) do
-    case Enum.find(@games, fn mod -> metadata(mod).id == game_id end) do
+    case Enum.find(list_games(), fn mod -> metadata(mod).id == game_id end) do
       nil -> {:error, :unknown_game}
       mod -> {:ok, mod}
     end

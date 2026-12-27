@@ -9,12 +9,8 @@ defmodule Caissa.Games.ConformanceTest do
     %{"type" => "place", "position" => Enum.random(state.valid_moves)}
   end
 
-  test "every registered game is checked here" do
-    checked =
-      [Games.TicTacToe, Games.Reversi, Games.Chess, Games.ConnectFour] ++
-        [Games.ColorReversi, Games.NumberPick]
-
-    assert Enum.sort(Games.list_games()) == Enum.sort(checked)
+  test "every game in config/games.exs with bots" do
+    for game <- Games.list_games(), Games.supports_bots?(game), do: check(game, nil, matches: 2)
   end
 
   test "Tic-Tac-Toe" do

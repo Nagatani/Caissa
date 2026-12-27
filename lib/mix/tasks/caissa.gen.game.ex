@@ -1,18 +1,23 @@
 defmodule Mix.Tasks.Caissa.Gen.Game do
-  @shortdoc "Generates a new game module and its test"
+  @shortdoc "Generates a new game with a board and a test"
 
   @moduledoc """
-  Generates a playable game module and a test, as a starting point for a new game.
+  Generates a new game that can be played right away, as a starting point for your own.
 
       $ mix caissa.gen.game treasure_hunt --players 2..4
 
-  This creates `lib/caissa/games/treasure_hunt.ex` and
-  `test/caissa/games/treasure_hunt_test.exs`. The generated game is turn-based with a time
-  limit, leavers and rankings, so replace the example rules with your own.
+  This creates:
+
+    * `lib/my_games/treasure_hunt/game.ex` - the rules
+    * `lib/my_games/treasure_hunt/board.ex` - the board shown in the browser
+    * `test/my_games/treasure_hunt_test.exs` - a test playing random matches
+
+  and adds `MyGames.TreasureHunt` to `config/games.exs`. The example is turn-based with a
+  time limit, bots and rankings, so replace its rules with your own. See `docs/tutorial.md`.
 
   ## Options
 
-    * `--players` - number of players, such as `2`, `2..4` (default: `2..4`)
+    * `--players` - number of players, such as `2` or `2..4` (default: `2..4`)
   """
 
   use Mix.Task
@@ -36,27 +41,46 @@ defmodule Mix.Tasks.Caissa.Gen.Game do
 
     bindings = [
       id: id,
-      module: "Caissa.Games.#{name}",
-      alias: name,
+      module: "MyGames.#{name}",
       title: id |> String.split("_") |> Enum.map_join(" ", &String.capitalize/1),
       min: min,
       max: max
     ]
 
-    create("lib/caissa/games/#{id}.ex", game_template(), bindings)
-    create("test/caissa/games/#{id}_test.exs", test_template(), bindings)
+    create("lib/my_games/#{id}/game.ex", game_template(), bindings)
+    create("lib/my_games/#{id}/board.ex", board_template(), bindings)
+    create("test/my_games/#{id}_test.exs", test_template(), bindings)
+    register("MyGames.#{name}")
 
     Mix.shell().info("""
 
-    Next steps:
+    Your game is ready. (Re)start the server and pick it in the lobby:
 
-      1. Replace the example rules in lib/caissa/games/#{id}.ex
-      2. Add Caissa.Games.#{name} to @games in lib/caissa/games.ex
-      3. Add it to test/caissa/games/conformance_test.exs
-      4. Add a board to lib/caissa_web/components/game_boards.ex
+        mix phx.server
 
-    See docs/adding_a_game.md for details.
+    Then change the rules in lib/my_games/#{id}/game.ex and the board in
+    lib/my_games/#{id}/board.ex. See docs/tutorial.md for a walkthrough.
     """)
+  end
+
+  @games_file "config/games.exs"
+  @marker "\n  # mix caissa.gen.game adds new games here"
+
+  defp register(module) do
+    config = if File.exists?(@games_file), do: File.read!(@games_file), else: ""
+
+    cond do
+      config =~ ~r/^\s*#{Regex.escape(module)},?$/m ->
+        :ok
+
+      String.contains?(config, @marker) ->
+        updated = String.replace(config, @marker, ",\n  #{module}#{@marker}", global: false)
+        File.write!(@games_file, updated)
+        Mix.shell().info([:green, "* updating ", :reset, @games_file])
+
+      true ->
+        Mix.shell().info("Add #{module} to the list in #{@games_file} to make it available.")
+    end
   end
 
   defp parse_players(value) do
@@ -187,18 +211,63 @@ defmodule Mix.Tasks.Caissa.Gen.Game do
     '''
   end
 
+  defp board_template do
+    ~S'''
+    defmodule <%= module %>.Board do
+      @moduledoc false
+
+      use CaissaWeb.GameBoard
+
+      # Available here: @game, @can_act?, @player_id, @room and @ui. See CaissaWeb.GameBoard
+      @impl true
+      def board(assigns) do
+        ~H"""
+        <div id="<%= String.replace(id, "_", "-") %>-board" class="w-full max-w-sm space-y-6">
+          <ul class="divide-y divide-slate-200 dark:divide-slate-800">
+            <li
+              :for={{player_id, score} <- @game.scores}
+              class="flex justify-between py-2 text-slate-800 dark:text-slate-100"
+            >
+              <span>{player_name(@room, player_id)}</span>
+              <span class="font-bold tabular-nums">{score}</span>
+            </li>
+          </ul>
+
+          <div class="flex justify-center gap-3">
+            <button
+              :for={points <- 1..3}
+              id={"add-#{points}"}
+              type="button"
+              phx-click={act(%{type: "add", points: points})}
+              disabled={!@can_act?}
+              class="size-14 rounded-xl bg-indigo-600 text-lg font-bold text-white transition-colors hover:bg-indigo-500 disabled:bg-slate-300 dark:disabled:bg-slate-700"
+            >
+              +{points}
+            </button>
+          </div>
+        </div>
+        """
+      end
+    end
+    '''
+  end
+
   defp test_template do
     ~S'''
     defmodule <%= module %>Test do
       use ExUnit.Case, async: true
 
-      alias <%= module %>
+      alias <%= module %>, as: Game
 
-      # Plays random matches, including timeouts and players leaving
+      # Plays random matches, including timeouts and players leaving, to find rules that
+      # crash, get stuck or cannot be shown to clients
       test "random matches are well behaved" do
-        Caissa.GameConformance.check(<%= alias %>, fn _state, _player_id ->
-          %{"type" => "add", "points" => Enum.random(1..3)}
-        end)
+        Caissa.GameConformance.check(Game)
+      end
+
+      test "reads actions sent by the board" do
+        assert {:ok, {:add, 2}} = Game.parse_action(%{"type" => "add", "points" => 2})
+        assert {:error, _reason} = Game.parse_action(%{"type" => "unknown"})
       end
     end
     '''

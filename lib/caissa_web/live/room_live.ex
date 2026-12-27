@@ -3,7 +3,6 @@ defmodule CaissaWeb.RoomLive do
 
   alias Caissa.Games
   alias Caissa.Room.Manager
-  alias CaissaWeb.GameBoards
   alias CaissaWeb.GamePresentation
   alias CaissaWeb.RoomSerializer
   alias CaissaWeb.Seat
@@ -49,7 +48,7 @@ defmodule CaissaWeb.RoomLive do
     |> assign(:room_id, snapshot.room_id)
     |> assign(:player_id, player_id)
     |> assign(:role_mode, role_mode)
-    |> clear_selection()
+    |> assign(:ui, %{})
     |> assign_snapshot(snapshot)
   end
 
@@ -58,7 +57,12 @@ defmodule CaissaWeb.RoomLive do
     viewer =
       if socket.assigns.role_mode == :player, do: socket.assigns.player_id, else: :spectator
 
-    assign(socket, :room, Games.view(snapshot, viewer))
+    can_act? = viewer in Games.active_players(snapshot)
+
+    socket
+    |> assign(:room, Games.view(snapshot, viewer))
+    |> assign(:can_act?, can_act?)
+    |> assign(:ui, if(can_act?, do: socket.assigns.ui, else: %{}))
   end
 
   # Tokens are kept per browser tab (see assets/js/app.js), so a reload returns to the
@@ -83,7 +87,7 @@ defmodule CaissaWeb.RoomLive do
     {:noreply, socket}
   end
 
-  # Boards send the same JSON payload as external clients (see GameBoards.act/1)
+  # Boards send the same JSON payload as external clients (see GameBoard.act/1)
   @impl true
   def handle_event("game_action", payload, %{assigns: %{role_mode: :player}} = socket) do
     result =
@@ -96,41 +100,13 @@ defmodule CaissaWeb.RoomLive do
 
   def handle_event("game_action", _payload, socket), do: {:noreply, socket}
 
+  # State of the board that only matters to this viewer (see GameBoard.set_ui/1)
   @impl true
-  def handle_event("select_square", %{"pos" => pos_str}, socket) do
-    with :player <- socket.assigns.role_mode,
-         true <- my_turn?(socket.assigns.room, socket.assigns.player_id),
-         {pos, ""} <- Integer.parse(pos_str) do
-      gs = socket.assigns.room.game_state
-      selected = socket.assigns.selected_square
-      legal_targets = if selected != nil, do: Map.get(gs.legal_moves, selected, []), else: []
-
-      cond do
-        selected != nil and pos in legal_targets and
-            Games.Chess.promotion?(gs.board, selected, pos) ->
-          # The board asks for the piece, then sends the move as a game action
-          {:noreply, assign(socket, :promotion_square, pos)}
-
-        selected != nil and pos in legal_targets ->
-          result =
-            Manager.perform_action(
-              socket.assigns.room_id,
-              socket.assigns.player_id,
-              {:move, selected, pos}
-            )
-
-          {:noreply, apply_result(socket, result)}
-
-        selected != pos and Map.has_key?(gs.legal_moves, pos) ->
-          {:noreply, socket |> clear_selection() |> assign(:selected_square, pos)}
-
-        true ->
-          {:noreply, clear_selection(socket)}
-      end
-    else
-      _ -> {:noreply, socket}
-    end
+  def handle_event("board_ui", values, %{assigns: %{can_act?: true}} = socket) do
+    {:noreply, assign(socket, :ui, values)}
   end
+
+  def handle_event("board_ui", _values, socket), do: {:noreply, socket}
 
   @impl true
   def handle_event("start_game", _params, socket) do
@@ -166,7 +142,7 @@ defmodule CaissaWeb.RoomLive do
   end
 
   defp apply_result(socket, {:ok, snapshot}) do
-    socket |> assign_snapshot(snapshot) |> clear_selection() |> clear_flash()
+    socket |> assign(:ui, %{}) |> assign_snapshot(snapshot) |> clear_flash()
   end
 
   defp apply_result(socket, {:error, :room_not_found}) do
@@ -174,18 +150,19 @@ defmodule CaissaWeb.RoomLive do
   end
 
   defp apply_result(socket, {:error, reason}) do
-    put_flash(socket, :error, GamePresentation.error_message(reason))
+    put_flash(
+      socket,
+      :error,
+      GamePresentation.error_message(socket.assigns.room.game_module, reason)
+    )
   end
-
-  defp clear_selection(socket), do: assign(socket, selected_square: nil, promotion_square: nil)
 
   @impl true
   def handle_info({:room_updated, snapshot}, socket) do
     {:noreply,
      socket
      |> assign(:role_mode, current_role(socket.assigns, snapshot))
-     |> assign_snapshot(snapshot)
-     |> clear_selection()}
+     |> assign_snapshot(snapshot)}
   end
 
   @impl true
@@ -495,12 +472,11 @@ defmodule CaissaWeb.RoomLive do
             </div>
 
             <%!-- Game Board Component --%>
-            <GameBoards.board
+            <GamePresentation.board
               room={@room}
               player_id={@player_id}
-              role_mode={@role_mode}
-              selected_square={@selected_square}
-              promotion_square={@promotion_square}
+              can_act?={@can_act?}
+              ui={@ui}
             />
 
             <%!-- Rematch / Reset Action --%>

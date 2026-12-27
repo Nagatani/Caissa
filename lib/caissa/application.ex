@@ -7,6 +7,8 @@ defmodule Caissa.Application do
 
   @impl true
   def start(_type, _args) do
+    Caissa.Games.validate!()
+
     children = [
       CaissaWeb.Telemetry,
       {DNSCluster, query: Application.get_env(:caissa, :dns_cluster_query) || :ignore},
