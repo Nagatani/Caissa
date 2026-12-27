@@ -15,6 +15,7 @@ defmodule Caissa.Games.ColorReversi do
   ## Multiplayer handling
 
     * Each turn has a time limit; when it runs out the turn is skipped.
+    * A bot takes over for a player who disconnects.
     * A player who leaves is removed from the turn order. Their stones stay on the board
       and can be flipped. Leavers rank below everyone else, the earliest last.
   """
@@ -118,6 +119,10 @@ defmodule Caissa.Games.ColorReversi do
     scores = Map.new(state.marks_by_player, fn {id, mark} -> {id, state.scores[mark]} end)
     Helpers.rank_by_score(state.order, scores, state.left)
   end
+
+  # Skipping or removing one player would affect everyone else's match
+  @impl true
+  def disconnect_policy, do: :bot
 
   @impl true
   def bot_actions(state, _player_id) do

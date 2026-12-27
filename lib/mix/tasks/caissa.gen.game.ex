@@ -160,6 +160,10 @@ defmodule Mix.Tasks.Caissa.Gen.Game do
         end
       end
 
+      # :bot lets a bot play for players who disconnect; :forfeit removes them
+      @impl true
+      def disconnect_policy, do: :bot
+
       @impl true
       def bot_actions(_state, _player_id), do: Enum.map(1..3, &{:add, &1})
 

@@ -138,7 +138,20 @@ defmodule Caissa.Game.Behaviour do
   """
   @callback bot_actions(game_state(), player_id()) :: [action(), ...]
 
+  @doc """
+  Optional callback choosing what happens when a player disconnects during a match and does
+  not come back in time.
+
+    * `:forfeit` (default) - the player is out, see `handle_player_left/2`
+    * `:bot` - a bot plays for them until they return or the match ends. Requires
+      `bot_actions/2`
+
+  Leaving on purpose always forfeits.
+  """
+  @callback disconnect_policy() :: :forfeit | :bot
+
   @optional_callbacks metadata: 0,
+                      disconnect_policy: 0,
                       bot_actions: 2,
                       serialize_state: 1,
                       parse_action: 1,
