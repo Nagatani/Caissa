@@ -21,12 +21,15 @@ Caissa では、ルーム管理・プレイヤー管理・PubSub 同期などの
 | --- | --- | --- |
 | `init_state(options :: map()) :: game_state` | 必須 | 初期盤面・状態を生成する。`Room.Server` からは `%{players: players}` が渡される |
 | `valid_players_count() :: Range.t() \| [pos_integer()]` | 必須 | 必要なプレイヤー人数（例: `2..2`、`2..4`、`[2, 4]`） |
-| `handle_action(game_state, player_id, action)` | 必須 | アクションを検証し `{:ok, new_state}` または `{:error, reason}` を返す |
-| `check_status(game_state)` | 必須 | `:ongoing`、`{:winner, player_id}`、`:draw` のいずれかを返す |
+| `handle_action(game_state, player_id, action)` | 必須 | アクションを検証し `{:ok, new_state}`、`{:ok, new_state, effects}`、`{:error, reason}` のいずれかを返す |
+| `check_status(game_state)` | 必須 | `:ongoing`、`{:winner, player_id}`、`:draw`、`{:finished, %{rankings: [[player_id]]}}` のいずれかを返す |
 | `metadata() :: %{id: String.t(), name: String.t(), description: String.t()}` | 任意 | ロビーのゲーム選択やルーム画面の表示名・説明文に使用 |
 | `serialize_state(game_state) :: map()` | 任意 | 外部フロントエンド（REST API / Phoenix Channels）向けに内部状態を JSON 互換マップへ変換 |
 | `parse_action(payload :: map()) :: {:ok, action} \| {:error, reason}` | 任意 | 外部フロントエンドから送られた JSON マップを内部アクションへ変換 |
 | `handle_player_left(game_state, player_id) :: {:ok, game_state}` | 任意 | 対局中に離脱した人を除いて続行する。未実装なら、残り 1 人の勝ちまたは中断になる。**3 人以上のゲームでは実装を推奨** |
+| `handle_timeout(game_state, timer_name)` | 任意 | 自分で開始したタイマーが切れたときの処理。タイマーを使うゲームでは必須 |
+| `active_players(game_state) :: [player_id]` | 任意 | 今操作できる人（表示用）。未実装なら `current_turn` を使う |
+| `view_state(game_state, viewer) :: game_state` | 任意 | 他人の手札など、`viewer`（プレイヤー ID または `:spectator`）に見せない情報を隠す |
 
 ### 実装例（スケルトン: `Caissa.Games.Reversi`）
 
@@ -87,6 +90,34 @@ defmodule Caissa.Games.Reversi do
   def check_status(state), do: if(board_full_or_no_moves?(state), do: :draw, else: :ongoing)
 end
 ```
+
+### 順位・制限時間・同時手番・非公開情報
+
+**順位**は、1 位から順にグループで返します。同じグループは同順位です。チーム戦では、チームを 1 つのグループにします。
+
+```elixir
+def check_status(%{over?: true}), do: {:finished, %{rankings: [["p2"], ["p1", "p3"]]}}
+```
+
+**制限時間**は、新しい状態と一緒に「してほしいこと（effect）」を返して設定します。ゲーム側でプロセスやタイマーを扱う必要はありません。
+
+```elixir
+# 次の人に 30 秒の制限時間を付ける。同じ名前のタイマーは上書きされる
+def handle_action(state, player_id, action) do
+  {:ok, next_state, [{:timer, :turn, 30_000}]}
+end
+
+def handle_timeout(state, :turn), do: {:ok, skip_turn(state), [{:timer, :turn, 30_000}]}
+```
+
+- 対局の最初から付ける場合は、`init_state/1` で `{:ok, state, [{:timer, :turn, 30_000}]}` を返します。
+- 取り消しは `{:cancel_timer, :turn}` です。対局が終わると、タイマーはすべて自動で取り消されます。
+
+**同時手番**では、手番を確認せずに全員の操作を受け付け、揃うか時間切れになったら結果を計算します。操作は届いた順に 1 件ずつ処理されるため、競合への対策は不要です。`active_players/1` では、まだ操作していない人を返します。
+
+**非公開情報**は `view_state/2` で隠します。返す状態は、元の状態と同じ形にしてください。この結果だけが LiveView・Channels・REST に渡ります。
+
+3 つを組み合わせた最小の例は [`test/support/secret_game.ex`](../test/support/secret_game.ex) にあります。
 
 ### 実装時のポイント
 - **純粋関数として保つ**: ゲームモジュール内ではプロセスや PubSub を意識せず、入力の `game_state` から新しい `game_state` を返す純粋な状態遷移として実装してください。

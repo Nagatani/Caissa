@@ -22,7 +22,7 @@ defmodule CaissaWeb.RoomChannel do
           player_id: player.id,
           reconnect_token: Seat.sign(room_id, player.id),
           role_mode: "player",
-          room: RoomSerializer.serialize_room(snapshot)
+          room: RoomSerializer.serialize_room(snapshot, player.id)
         }
 
         {:ok, reply, assign_room(socket, snapshot, player.id, :player)}
@@ -79,7 +79,7 @@ defmodule CaissaWeb.RoomChannel do
 
   @impl true
   def handle_info({:room_updated, snapshot}, socket) do
-    push(socket, "room_updated", %{room: RoomSerializer.serialize_room(snapshot)})
+    push(socket, "room_updated", %{room: serialize(snapshot, socket)})
     {:noreply, socket}
   end
 
@@ -115,8 +115,14 @@ defmodule CaissaWeb.RoomChannel do
     |> assign(:game_module, snapshot.game_module)
   end
 
+  defp serialize(snapshot, %{assigns: %{role_mode: :player, player_id: player_id}}) do
+    RoomSerializer.serialize_room(snapshot, player_id)
+  end
+
+  defp serialize(snapshot, _socket), do: RoomSerializer.serialize_room(snapshot)
+
   defp respond({:ok, snapshot}, socket) do
-    {:reply, {:ok, %{room: RoomSerializer.serialize_room(snapshot)}}, socket}
+    {:reply, {:ok, %{room: serialize(snapshot, socket)}}, socket}
   end
 
   defp respond({:error, reason}, socket) do

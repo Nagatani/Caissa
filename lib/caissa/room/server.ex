@@ -46,6 +46,7 @@ defmodule Caissa.Room.Server do
     :disconnect_timeout_ms,
     players: [],
     connections: %{},
+    timers: %{},
     game_result: nil
   ]
 
@@ -77,6 +78,7 @@ defmodule Caissa.Room.Server do
           game_state: term(),
           status: status(),
           game_result: Caissa.Game.Behaviour.status() | :aborted | nil,
+          timers: %{Caissa.Game.Behaviour.timer_name() => DateTime.t()},
           created_at: DateTime.t()
         }
 
@@ -165,18 +167,19 @@ defmodule Caissa.Room.Server do
         Keyword.get(opts, :disconnect_timeout_ms, @default_disconnect_timeout_ms)
     }
 
-    {status, data} =
+    data =
       opts
       |> Keyword.get(:initial_players, [])
-      |> Enum.reduce({:waiting, data}, fn player, {status, data} ->
-        case take_seat(status, data, player) do
-          {:ok, data} -> start_if_full(status, data)
-          {:error, _reason} -> {status, data}
+      |> Enum.reduce(data, fn player, data ->
+        case take_seat(:waiting, data, player) do
+          {:ok, data} -> data
+          {:error, _reason} -> data
         end
       end)
 
+    {status, data, actions} = start_if_full(:waiting, data)
     broadcast_lobby(status, data)
-    {:ok, status, data, [idle_timer(data)]}
+    {:ok, status, data, [idle_timer(data) | actions]}
   end
 
   @impl true
@@ -187,8 +190,8 @@ defmodule Caissa.Room.Server do
   def handle_event({:call, from}, {:join, player, connection}, status, data) do
     case take_seat(status, data, player) do
       {:ok, data} ->
-        {status, data} = start_if_full(status, connect(data, player.id, connection))
-        commit(from, status, data, [{{:timeout, {:seat, player.id}}, :cancel}])
+        {status, data, actions} = start_if_full(status, connect(data, player.id, connection))
+        commit(from, status, data, [{{:timeout, {:seat, player.id}}, :cancel} | actions])
 
       {:error, reason} ->
         reply_error(from, reason)
@@ -197,8 +200,8 @@ defmodule Caissa.Room.Server do
 
   def handle_event({:call, from}, {:leave, player_id}, status, data) do
     if seated?(data, player_id) do
-      {status, data} = vacate_seat(status, data, player_id)
-      commit(from, status, data, [{{:timeout, {:seat, player_id}}, :cancel}])
+      {status, data, actions} = vacate_seat(status, data, player_id)
+      commit(from, status, data, [{{:timeout, {:seat, player_id}}, :cancel} | actions])
     else
       reply_error(from, :not_a_player)
     end
@@ -230,9 +233,9 @@ defmodule Caissa.Room.Server do
 
   def handle_event({:call, from}, {:action, player_id, action}, :playing, data) do
     with true <- seated?(data, player_id),
-         {:ok, status, data} <-
+         {:ok, status, data, actions} <-
            advance_game(data, & &1.handle_action(data.game_state, player_id, action)) do
-      commit(from, status, data, [], lobby?: status != :playing)
+      commit(from, status, data, actions, lobby?: status != :playing)
     else
       false -> reply_error(from, :not_a_player)
       {:error, reason} -> reply_error(from, reason)
@@ -265,12 +268,28 @@ defmodule Caissa.Room.Server do
   def handle_event(:info, _message, _status, _data), do: :keep_state_and_data
 
   def handle_event({:timeout, {:seat, player_id}}, :expired, status, data) do
-    {status, data} = vacate_seat(status, data, player_id)
+    {status, data, actions} = vacate_seat(status, data, player_id)
     broadcast_room(data, {:room_updated, to_snapshot(status, data)})
     broadcast_lobby(status, data)
 
     # Losing a player is not activity, so the idle timer only changes once nobody is left
-    actions = if active_players(data) == [], do: [idle_timer(data)], else: []
+    idle = if active_players(data) == [], do: [idle_timer(data)], else: []
+    {:next_state, status, data, idle ++ actions}
+  end
+
+  # Does not count as activity either: a game advancing on timers alone must still close
+  def handle_event({:timeout, {:game, name}}, :expired, :playing, data) do
+    data = %{data | timers: Map.delete(data.timers, name)}
+
+    {status, data, actions} =
+      case advance_game(data, & &1.handle_timeout(data.game_state, name)) do
+        {:ok, status, data, actions} -> {status, data, actions}
+        # Nothing else would move the match forward
+        {:error, _reason} -> finish(data, :aborted)
+      end
+
+    broadcast_room(data, {:room_updated, to_snapshot(status, data)})
+    if status != :playing, do: broadcast_lobby(status, data)
     {:next_state, status, data, actions}
   end
 
@@ -318,11 +337,11 @@ defmodule Caissa.Room.Server do
   end
 
   defp vacate_seat(:waiting, data, player_id) do
-    {:waiting, %{data | players: Enum.reject(data.players, &(&1.id == player_id))}}
+    {:waiting, %{data | players: Enum.reject(data.players, &(&1.id == player_id))}, []}
   end
 
   defp vacate_seat(:finished, data, player_id) do
-    {:finished, mark_left(data, player_id)}
+    {:finished, mark_left(data, player_id), []}
   end
 
   defp vacate_seat(:playing, data, player_id) do
@@ -331,17 +350,14 @@ defmodule Caissa.Room.Server do
 
     if remaining != [] and Games.implements?(data.game_module, :handle_player_left, 2) do
       case advance_game(data, & &1.handle_player_left(data.game_state, player_id)) do
-        {:ok, status, data} -> {status, data}
-        {:error, _reason} -> {:finished, %{data | game_result: :aborted}}
+        {:ok, status, data, actions} -> {status, data, actions}
+        {:error, _reason} -> finish(data, :aborted)
       end
     else
-      result =
-        case remaining do
-          [winner] -> {:winner, winner.id}
-          _ -> :aborted
-        end
-
-      {:finished, %{data | game_result: result}}
+      case remaining do
+        [winner] -> finish(data, {:winner, winner.id})
+        _ -> finish(data, :aborted)
+      end
     end
   end
 
@@ -390,18 +406,18 @@ defmodule Caissa.Room.Server do
     {_min, max_players} = Games.player_bounds(data.game_module)
 
     with true <- length(data.players) >= max_players,
-         {:ok, data} <- init_game(data) do
-      {:playing, data}
+         {:ok, data, actions} <- init_game(data) do
+      {:playing, data, actions}
     else
-      _ -> {:waiting, data}
+      _ -> {:waiting, data, []}
     end
   end
 
-  defp start_if_full(status, data), do: {status, data}
+  defp start_if_full(status, data), do: {status, data, []}
 
   defp begin_match(from, data) do
     case init_game(data) do
-      {:ok, data} -> commit(from, :playing, data, [])
+      {:ok, data, actions} -> commit(from, :playing, data, actions)
       {:error, reason} -> reply_error(from, reason)
     end
   end
@@ -409,25 +425,77 @@ defmodule Caissa.Room.Server do
   defp init_game(data) do
     players = active_players(data)
 
-    with {:ok, game_state} <-
-           guard_game(data, fn -> {:ok, data.game_module.init_state(%{players: players})} end) do
-      players = assign_roles(players, game_state)
-      {:ok, %{data | players: players, game_state: game_state, game_result: :ongoing}}
-    end
+    guard_game(data, fn ->
+      {game_state, effects} =
+        case data.game_module.init_state(%{players: players}) do
+          {:ok, game_state, effects} when is_list(effects) -> {game_state, effects}
+          game_state -> {game_state, []}
+        end
+
+      data = %{
+        data
+        | players: assign_roles(players, game_state),
+          game_state: game_state,
+          game_result: :ongoing
+      }
+
+      {data, actions} = apply_effects(data, effects)
+      {:ok, data, actions}
+    end)
   end
 
   defp advance_game(data, fun) do
     guard_game(data, fn ->
       case fun.(data.game_module) do
-        {:ok, game_state} ->
-          result = data.game_module.check_status(game_state)
-          status = if result == :ongoing, do: :playing, else: :finished
-          {:ok, status, %{data | game_state: game_state, game_result: result}}
-
-        {:error, reason} ->
-          {:error, reason}
+        {:ok, game_state} -> settle(data, game_state, [])
+        {:ok, game_state, effects} -> settle(data, game_state, effects)
+        {:error, reason} -> {:error, reason}
       end
     end)
+  end
+
+  defp settle(data, game_state, effects) do
+    data = %{data | game_state: game_state}
+
+    {status, data, actions} =
+      case data.game_module.check_status(game_state) do
+        :ongoing ->
+          {data, actions} = apply_effects(data, effects)
+          {:playing, data, actions}
+
+        result ->
+          finish(data, validate_result!(result))
+      end
+
+    {:ok, status, data, actions}
+  end
+
+  defp validate_result!({:winner, player_id} = result) when is_binary(player_id), do: result
+  defp validate_result!(:draw), do: :draw
+
+  defp validate_result!({:finished, %{rankings: rankings}} = result) when is_list(rankings) do
+    true = Enum.all?(rankings, &(is_list(&1) and &1 != []))
+    result
+  end
+
+  defp finish(data, result) do
+    cancels = for name <- Map.keys(data.timers), do: {{:timeout, {:game, name}}, :cancel}
+    {:finished, %{data | game_result: result, timers: %{}}, cancels}
+  end
+
+  # Turns the effects requested by a game into state machine timers
+  defp apply_effects(data, effects) do
+    {actions, timers} =
+      Enum.map_reduce(effects, data.timers, fn
+        {:timer, name, ms}, timers when is_atom(name) and is_integer(ms) and ms > 0 ->
+          expires_at = DateTime.add(DateTime.utc_now(), ms, :millisecond)
+          {{{:timeout, {:game, name}}, ms, :expired}, Map.put(timers, name, expires_at)}
+
+        {:cancel_timer, name}, timers when is_atom(name) ->
+          {{{:timeout, {:game, name}}, :cancel}, Map.delete(timers, name)}
+      end)
+
+    {%{data | timers: timers}, actions}
   end
 
   defp guard_game(data, fun) do
@@ -494,6 +562,7 @@ defmodule Caissa.Room.Server do
       game_state: data.game_state,
       status: status,
       game_result: data.game_result,
+      timers: data.timers,
       created_at: data.created_at
     }
   end

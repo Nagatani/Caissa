@@ -7,10 +7,14 @@ defmodule CaissaWeb.RoomSerializer do
   alias Caissa.Games
 
   @doc """
-  Serializes a `Caissa.Room.Server` snapshot into a JSON-encodable map.
+  Serializes a `Caissa.Room.Server` snapshot into a JSON-encodable map, as seen by `viewer`.
+
+  Defaults to the public view, so hidden information is only sent when a player is named.
   """
-  @spec serialize_room(map()) :: map()
-  def serialize_room(snapshot) do
+  @spec serialize_room(map(), Caissa.Game.Behaviour.viewer()) :: map()
+  def serialize_room(snapshot, viewer \\ :spectator) do
+    snapshot = Games.view(snapshot, viewer)
+
     %{
       room_id: snapshot.room_id,
       game_id: snapshot.game_metadata.id,
@@ -23,6 +27,8 @@ defmodule CaissaWeb.RoomSerializer do
       can_start: snapshot.can_start,
       players: Enum.map(snapshot.players, &serialize_player/1),
       game_result: serialize_result(snapshot.game_result),
+      active_players: Games.active_players(snapshot),
+      timers: Enum.map(snapshot.timers, &serialize_timer/1),
       game_state: serialize_game_state(snapshot.game_module, snapshot.game_state),
       created_at: DateTime.to_iso8601(snapshot.created_at)
     }
@@ -84,6 +90,19 @@ defmodule CaissaWeb.RoomSerializer do
   defp serialize_result(:draw), do: %{type: "draw"}
   defp serialize_result(:aborted), do: %{type: "aborted"}
   defp serialize_result({:winner, winner_id}), do: %{type: "winner", winner_id: winner_id}
+
+  defp serialize_result({:finished, %{rankings: rankings}}) do
+    %{type: "ranking", rankings: rankings}
+  end
+
+  # `remaining_ms` lets clients count down without trusting their own clock
+  defp serialize_timer({name, expires_at}) do
+    %{
+      name: Atom.to_string(name),
+      expires_at: DateTime.to_iso8601(expires_at),
+      remaining_ms: max(0, DateTime.diff(expires_at, DateTime.utc_now(), :millisecond))
+    }
+  end
 
   defp serialize_game_state(_game_module, nil), do: nil
 

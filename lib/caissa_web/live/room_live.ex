@@ -1,6 +1,7 @@
 defmodule CaissaWeb.RoomLive do
   use CaissaWeb, :live_view
 
+  alias Caissa.Games
   alias Caissa.Games.{Chess, ConnectFour, Reversi}
   alias Caissa.Room.Manager
   alias CaissaWeb.GameBoards
@@ -48,7 +49,15 @@ defmodule CaissaWeb.RoomLive do
     |> assign(:player_id, player_id)
     |> assign(:role_mode, role_mode)
     |> assign(:selected_square, nil)
-    |> assign(:room, snapshot)
+    |> assign_snapshot(snapshot)
+  end
+
+  # The only place that assigns :room, so hidden information never reaches the template
+  defp assign_snapshot(socket, snapshot) do
+    viewer =
+      if socket.assigns.role_mode == :player, do: socket.assigns.player_id, else: :spectator
+
+    assign(socket, :room, Games.view(snapshot, viewer))
   end
 
   # Tokens are kept per browser tab (see assets/js/app.js), so a reload returns to the
@@ -79,7 +88,7 @@ defmodule CaissaWeb.RoomLive do
          {pos, ""} <- Integer.parse(pos_str),
          {:ok, snapshot} <-
            Manager.perform_action(socket.assigns.room_id, socket.assigns.player_id, {:place, pos}) do
-      {:noreply, assign(socket, :room, snapshot)}
+      {:noreply, assign_snapshot(socket, snapshot)}
     else
       {:error, :not_your_turn} ->
         {:noreply, put_flash(socket, :error, "相手の手番です。しばらくお待ちください。")}
@@ -107,7 +116,7 @@ defmodule CaissaWeb.RoomLive do
          {col, ""} <- Integer.parse(col_str),
          {:ok, snapshot} <-
            Manager.perform_action(socket.assigns.room_id, socket.assigns.player_id, {:drop, col}) do
-      {:noreply, assign(socket, :room, snapshot)}
+      {:noreply, assign_snapshot(socket, snapshot)}
     else
       {:error, :not_your_turn} ->
         {:noreply, put_flash(socket, :error, "相手の手番です。しばらくお待ちください。")}
@@ -143,7 +152,7 @@ defmodule CaissaWeb.RoomLive do
                  {:move, selected, pos}
                ) do
             {:ok, snapshot} ->
-              {:noreply, socket |> assign(:room, snapshot) |> assign(:selected_square, nil)}
+              {:noreply, socket |> assign_snapshot(snapshot) |> assign(:selected_square, nil)}
 
             {:error, _reason} ->
               {:noreply, put_flash(socket, :error, "その手は指せません。")}
@@ -167,7 +176,7 @@ defmodule CaissaWeb.RoomLive do
   def handle_event("start_game", _params, socket) do
     case Manager.start_game(socket.assigns.room_id, socket.assigns.player_id) do
       {:ok, snapshot} ->
-        {:noreply, assign(socket, :room, snapshot)}
+        {:noreply, assign_snapshot(socket, snapshot)}
 
       {:error, :not_enough_players} ->
         {:noreply, put_flash(socket, :error, "この人数では開始できません。")}
@@ -192,7 +201,7 @@ defmodule CaissaWeb.RoomLive do
       {:ok, snapshot} ->
         {:noreply,
          socket
-         |> assign(:room, snapshot)
+         |> assign_snapshot(snapshot)
          |> assign(:selected_square, nil)
          |> put_flash(:info, "盤面をリセットしました。新しい対局を開始します！")}
 
@@ -217,8 +226,8 @@ defmodule CaissaWeb.RoomLive do
   def handle_info({:room_updated, snapshot}, socket) do
     {:noreply,
      socket
-     |> assign(:room, snapshot)
      |> assign(:role_mode, current_role(socket.assigns, snapshot))
+     |> assign_snapshot(snapshot)
      |> assign(:selected_square, nil)}
   end
 
