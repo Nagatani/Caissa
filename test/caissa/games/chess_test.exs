@@ -123,4 +123,71 @@ defmodule Caissa.Games.ChessTest do
 
     assert {:error, :invalid_action} = Chess.parse_action(%{"type" => "place", "position" => 0})
   end
+
+  describe "automatic draws" do
+    @shuffle [
+      {@white, "g1", "f3"},
+      {@black, "g8", "f6"},
+      {@white, "f3", "g1"},
+      {@black, "f6", "g8"}
+    ]
+
+    test "the third occurrence of a position is a draw" do
+      state = play_moves(new_game(), @shuffle ++ Enum.take(@shuffle, 3))
+      assert Chess.check_status(state) == :ongoing
+
+      state = play_moves(state, [List.last(@shuffle)])
+      assert Chess.check_status(state) == :draw
+      assert state.end_reason == :threefold_repetition
+    end
+
+    test "losing castling rights makes a different position" do
+      open = [{@white, "e2", "e4"}, {@black, "e7", "e5"}]
+
+      kings = [
+        {@white, "e1", "e2"},
+        {@black, "e8", "e7"},
+        {@white, "e2", "e1"},
+        {@black, "e7", "e8"}
+      ]
+
+      # The first occurrence still had castling rights, so this is only the second repeat
+      state = play_moves(new_game(), open ++ kings ++ kings)
+      assert Chess.check_status(state) == :ongoing
+      assert %{end_reason: :threefold_repetition} = play_moves(state, Enum.take(kings, 2))
+    end
+
+    test "50 moves without a capture or pawn move is a draw" do
+      state = %{new_game() | quiet_plies: 99}
+
+      assert %{draw?: true, end_reason: :fifty_move_rule} =
+               play_moves(state, [{@white, "g1", "f3"}])
+
+      assert %{draw?: false, quiet_plies: 0} = play_moves(state, [{@white, "e2", "e4"}])
+    end
+  end
+
+  test "marks the checkmated side as checked" do
+    state =
+      play_moves(new_game(), [
+        {@white, "f2", "f3"},
+        {@black, "e7", "e5"},
+        {@white, "g2", "g4"},
+        {@black, "d8", "h4"}
+      ])
+
+    assert state.end_reason == :checkmate
+    assert state.checked_color == :white
+  end
+
+  test "rejects unknown promotion pieces" do
+    move = %{"type" => "move", "from" => 8, "to" => 0}
+
+    assert {:ok, {:move, 8, 0, :knight}} =
+             Chess.parse_action(Map.put(move, "promotion", "knight"))
+
+    for piece <- ["king", "", 1] do
+      assert {:error, :invalid_promotion} = Chess.parse_action(Map.put(move, "promotion", piece))
+    end
+  end
 end

@@ -75,6 +75,7 @@ defmodule CaissaWeb.GamePresentation do
   def error_message(:illegal_move), do: "そこには置けません。"
   def error_message(:already_picked), do: "この回の数字はもう選んでいます。"
   def error_message(:round_closed), do: "この回の受付は終わりました。"
+  def error_message(:invalid_promotion), do: "その駒には昇格できません。"
   def error_message(:column_full), do: "その列はいっぱいです。別の列を選んでください。"
   def error_message(:game_not_started), do: "対局が始まるまでお待ちください。"
   def error_message(:game_already_finished), do: "この対局はすでに終了しています。"
