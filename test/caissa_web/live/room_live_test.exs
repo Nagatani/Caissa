@@ -106,21 +106,43 @@ defmodule CaissaWeb.RoomLiveTest do
     assert has_element?(view2, "#player-presence-1", "退出")
   end
 
-  test "only the host can start a match below the maximum player count", %{conn: conn} do
-    room_id = "MULTI-#{System.unique_integer([:positive])}"
-
-    {:ok, ^room_id} =
-      Manager.create_room(room_id: room_id, game_module: Caissa.Support.MultiGame)
-
+  test "three players start early, take turns, and one leaves", %{conn: conn} do
+    {:ok, room_id} = Manager.create_room(game_id: "color_reversi")
     on_exit(fn -> Manager.close_room(room_id) end)
 
     {:ok, host, _html} = live(conn, ~p"/rooms/#{room_id}?name=Host")
     refute has_element?(host, "#start-game-btn")
-    {:ok, guest, _html} = live(build_conn(), ~p"/rooms/#{room_id}?name=Guest")
 
-    assert has_element?(host, "#start-game-btn")
-    refute has_element?(guest, "#start-game-btn")
-    assert {:ok, %{can_start: true}} = Manager.get_room_state(room_id)
+    [second, third] =
+      for name <- ~w(Second Third) do
+        {:ok, view, _html} = live(build_conn(), ~p"/rooms/#{room_id}?name=#{name}")
+        view
+      end
+
+    refute has_element?(second, "#start-game-btn")
+    render_click(second, "start_game", %{})
+    assert has_element?(second, "#flash-error", "ホスト")
+
+    host |> element("#start-game-btn") |> render_click()
+    assert has_element?(host, "#turn-message", "あなたの番です")
+    assert has_element?(second, "#turn-message", "Host さんの番です")
+    assert has_element?(third, "#timer-turn[data-remaining-ms]")
+    assert has_element?(third, "#player-slot-3")
+    refute has_element?(third, "#player-slot-4")
+
+    {:ok, room} = Manager.get_room_state(room_id)
+    move = hd(room.game_state.valid_moves)
+    host |> element("#cell-#{move}") |> render_click()
+    assert has_element?(third, "#cell-#{move}", "●")
+    assert has_element?(second, "#turn-message", "あなたの番です")
+
+    second |> element("#leave-room-btn") |> render_click()
+    assert has_element?(third, "#turn-message", "あなたの番です")
+
+    third |> element("#leave-room-btn") |> render_click()
+    assert has_element?(host, "#game-rankings li:nth-child(1)", "Host")
+    assert has_element?(host, "#game-rankings li:nth-child(2)", "Third")
+    assert has_element?(host, "#game-rankings li:nth-child(3)", "Second")
   end
 
   test "redirects to lobby when visiting a nonexistent room", %{conn: conn} do

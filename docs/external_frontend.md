@@ -236,3 +236,15 @@ CAISSA_ALLOWED_ORIGINS="https://play.example.com,https://*.trusted.example.com"
 | `CAISSA_CLIENT_IP_HEADER` | *(未設定)* | 接続元 IP を読み取るヘッダー名。未設定なら接続元アドレスをそのまま使う。**プロキシ配下では設定が必要**（未設定だと全利用者がプロキシの IP として数えられる）。プロキシが必ず付けるヘッダーだけを指定し、カンマ区切りの場合は最後の値を使う。Fly.io では自動で `fly-client-ip` になる |
 | `CAISSA_RATE_LIMIT_MAX_REQUESTS` | `60` | IP 単位の 1 分あたり API リクエスト上限。超過時は `429 (rate_limit_exceeded)` |
 | `CAISSA_API_KEY` | *(未設定)* | 設定すると `/api/*` で `Authorization: Bearer <key>` または `x-api-key: <key>`、WebSocket で `?api_key=<key>` を必須化（未認証は `401` / 接続拒否） |
+
+### 4色リバーシ (`color_reversi`) の `game_state` JSON 形式
+
+アクション: `{"type": "place", "position": 0〜63}`
+
+- `board`: 64 要素の配列。値は `"red"` / `"blue"` / `"green"` / `"yellow"` / `"neutral"`（誰のものでもない石）/ `null`
+- `order`: 手番の順（対局から抜けた人は含まない）
+- `marks_by_player`: プレイヤー ID と色の対応
+- `current_turn` / `current_mark` / `valid_moves`: 現在の手番と、置けるマス
+- `scores`: 色ごとの石数
+- `last_move` / `last_flipped`: 直前に置いたマスと、裏返ったマス
+- `skipped_player`: 直前に時間切れで飛ばされた人（なければ `null`）

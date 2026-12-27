@@ -119,6 +119,8 @@ def handle_timeout(state, :turn), do: {:ok, skip_turn(state), [{:timer, :turn, 3
 
 3 つを組み合わせた最小の例は [`test/support/secret_game.ex`](../test/support/secret_game.ex) にあります。
 
+3人以上・制限時間・離脱・順位の実例は [`Caissa.Games.ColorReversi`](../lib/caissa/games/color_reversi.ex) を参照してください。
+
 ### 実装時のポイント
 - **純粋関数として保つ**: ゲームモジュール内ではプロセスや PubSub を意識せず、入力の `game_state` から新しい `game_state` を返す純粋な状態遷移として実装してください。
 - **`marks_by_player` マップ**: `init_state/1` が返すマップに `marks_by_player: %{player_id => role_atom}` を含めると、`Caissa.Room.Server` が自動でプレイヤー構造体の `role` フィールドを更新します。
@@ -175,13 +177,15 @@ mix test test/caissa/games/<your_game>_test.exs
 1. `lib/caissa_web/components/game_boards.ex` の `board/1` に新しいゲームの分岐と盤面コンポーネント（例: `connect_four_board/1`）を追加します。
    - ※ `board/1` にはフォールバック節があるため、外部フロントエンド専用のゲームとして追加する場合は省略してもクラッシュしません。
    - グリッドのセルが文字サイズで縦に伸びないよう、グリッドに `grid-rows-*`、各セルに `aspect-square w-full h-full min-h-0 overflow-hidden` を指定してください。
-2. [`CaissaWeb.RoomLive`](../lib/caissa_web/live/room_live.ex) で以下を必要に応じて追加します：
-   - 新しい操作イベント（例: `handle_event("drop", ...)`）から `Caissa.Room.Manager.perform_action/3` を呼び出す処理
-   - サイドバーのプレイヤー表示用ヘルパー（`slot_badge/2`・`role_symbol/1`）
+   - 操作は `act/1` で送ります。内容は外部クライアントが送る JSON と同じで、`parse_action/1` を通って `handle_action/3` に渡ります。`RoomLive` にイベントを追加する必要はありません。
 
-```elixir
-Manager.perform_action(socket.assigns.room_id, socket.assigns.player_id, action)
-```
+     ```heex
+     <button phx-click={if(can_click, do: act(%{type: "place", position: pos}))}>
+     ```
+   - 操作できるかどうかは `my_turn?/2` で判定します。同時手番のゲームでもそのまま使えます。
+2. [`CaissaWeb.GamePresentation`](../lib/caissa_web/game_presentation.ex) の `seats/1` に、席ごとの記号・色・名前を参加順に追加します。色だけに頼らず、記号でも区別できるようにしてください。ゲーム独自のエラー理由があれば、`error_message/1` に文言を追加します。
+
+手番の案内、残り時間、順位表、開始・退出・再戦のボタンは `RoomLive` が共通で表示します。
 
 ---
 
@@ -211,7 +215,7 @@ mix precommit
 ```
 
 ### 3. `lib/caissa/games.ex` に登録すると LiveView ロビーにも表示される
-`@games` に追加したゲームは REST API (`GET /api/games`) だけでなく、LiveView のロビー画面（`/`）のゲーム選択にも自動で表示されます。LiveView 上でも遊べるようにしたい場合は Step 4（`GameBoards` / `RoomLive`）もセットで実装してください。
+`@games` に追加したゲームは REST API (`GET /api/games`) だけでなく、LiveView のロビー画面（`/`）のゲーム選択にも自動で表示されます。LiveView 上でも遊べるようにしたい場合は Step 4（`GameBoards` / `GamePresentation`）もセットで実装してください。
 
 ---
 
@@ -220,5 +224,5 @@ mix precommit
 - [ ] `Caissa.Game.Behaviour` の 4 つの必須コールバック（+ `metadata/0`, 外部 API 用に `serialize_state/1`, `parse_action/1`）を実装した
 - [ ] `lib/caissa/games.ex` の `@games` に追加した
 - [ ] `test/caissa/games/` にユニットテストを追加した
-- [ ] （LiveView 対応する場合）`CaissaWeb.GameBoards` と `CaissaWeb.RoomLive` に対応し、LiveView テストを追加した
+- [ ] （LiveView 対応する場合）`CaissaWeb.GameBoards` と `CaissaWeb.GamePresentation` に対応し、LiveView テストを追加した
 - [ ] `mix precommit` を実行し、コンパイル警告ゼロ・フォーマット済み・全テスト通過を確認した

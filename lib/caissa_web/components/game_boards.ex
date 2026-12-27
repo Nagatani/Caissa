@@ -8,7 +8,9 @@ defmodule CaissaWeb.GameBoards do
 
   use CaissaWeb, :html
 
-  alias Caissa.Games.{Chess, ConnectFour, Reversi, TicTacToe}
+  alias Caissa.Games
+  alias Caissa.Games.{Chess, ColorReversi, ConnectFour, Reversi, TicTacToe}
+  alias CaissaWeb.GamePresentation
 
   attr :room, :map, required: true
   attr :player_id, :string, default: nil
@@ -31,6 +33,8 @@ defmodule CaissaWeb.GameBoards do
         />
       <% ConnectFour -> %>
         <.connect_four_board room={@room} player_id={@player_id} role_mode={@role_mode} />
+      <% ColorReversi -> %>
+        <.color_reversi_board room={@room} player_id={@player_id} role_mode={@role_mode} />
       <% _ -> %>
         <div
           id="unsupported-board-fallback"
@@ -63,8 +67,7 @@ defmodule CaissaWeb.GameBoards do
         <button
           id={"cell-#{pos}"}
           type="button"
-          phx-click={if(can_click, do: "place")}
-          phx-value-pos={pos}
+          phx-click={if(can_click, do: act(%{type: "place", position: pos}))}
           disabled={!can_click}
           aria-label={"マス #{pos + 1}"}
           class={[
@@ -176,8 +179,7 @@ defmodule CaissaWeb.GameBoards do
           <button
             id={"cell-#{pos}"}
             type="button"
-            phx-click={if(can_click, do: "place")}
-            phx-value-pos={pos}
+            phx-click={if(can_click, do: act(%{type: "place", position: pos}))}
             disabled={!can_click}
             aria-label={"オセロマス #{pos + 1}"}
             class={[
@@ -397,8 +399,7 @@ defmodule CaissaWeb.GameBoards do
           <button
             id={"cell-#{pos}"}
             type="button"
-            phx-click={if(can_click, do: "drop")}
-            phx-value-col={col}
+            phx-click={if(can_click, do: act(%{type: "drop", column: col}))}
             disabled={!can_click}
             aria-label={"列 #{col + 1}"}
             class={[
@@ -424,13 +425,123 @@ defmodule CaissaWeb.GameBoards do
     """
   end
 
+  # --- Color Reversi (8x8, 2-4 players) ---
+
+  attr :room, :map, required: true
+  attr :player_id, :string, default: nil
+  attr :role_mode, :atom, required: true
+
+  def color_reversi_board(assigns) do
+    game = assigns.room.game_state
+
+    # Marks follow the join order, which is also the seat order
+    seats =
+      for {mark, index} <- Enum.with_index([:red, :blue, :green, :yellow]), into: %{} do
+        {mark, GamePresentation.seat(ColorReversi, index)}
+      end
+
+    assigns =
+      assign(assigns,
+        game: game,
+        seats: seats,
+        my_turn?: assigns.role_mode == :player and my_turn?(assigns.room, assigns.player_id),
+        valid_moves: MapSet.new(if(game, do: game.valid_moves, else: [])),
+        flipped: MapSet.new(if(game, do: game.last_flipped, else: []))
+      )
+
+    ~H"""
+    <div class="w-full flex flex-col items-center space-y-4">
+      <ul :if={@game} id="color-reversi-scores" class="flex flex-wrap justify-center gap-2">
+        <li
+          :for={player <- @room.players}
+          :if={mark = @game.marks_by_player[player.id]}
+          class={[
+            "flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm text-slate-700 dark:text-slate-200",
+            if(@game.current_turn == player.id,
+              do: "border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40",
+              else: "border-slate-200 dark:border-slate-800"
+            ),
+            player.presence == :left && "opacity-60"
+          ]}
+        >
+          <span class={[
+            "size-5 rounded flex items-center justify-center text-xs leading-none",
+            @seats[mark].class
+          ]}>
+            {@seats[mark].symbol}
+          </span>
+          <span class="max-w-24 truncate">{player.name}</span>
+          <span class="font-bold tabular-nums">{@game.scores[mark]}</span>
+        </li>
+      </ul>
+
+      <p
+        :if={@game && @game.skipped_player}
+        id="color-reversi-skipped"
+        class="text-xs font-semibold text-amber-700 dark:text-amber-300"
+      >
+        時間切れのため、{skipped_name(@room)} さんの番を飛ばしました
+      </p>
+
+      <div
+        id="color-reversi-board"
+        class="grid grid-cols-8 grid-rows-8 gap-1 p-2 rounded-2xl bg-slate-300 dark:bg-slate-950 border border-slate-400/60 dark:border-slate-700 w-full max-w-[460px] aspect-square"
+      >
+        <%= for pos <- 0..63 do %>
+          <% mark = cell_value(@room, pos) %>
+          <% can_click = @my_turn? and MapSet.member?(@valid_moves, pos) %>
+          <button
+            id={"cell-#{pos}"}
+            type="button"
+            phx-click={if(can_click, do: act(%{type: "place", position: pos}))}
+            disabled={!can_click}
+            aria-label={"#{div(pos, 8) + 1}行#{rem(pos, 8) + 1}列 #{color_label(@seats, mark)}"}
+            class={[
+              "group relative aspect-square w-full h-full min-h-0 overflow-hidden flex items-center justify-center rounded-md bg-slate-50 dark:bg-slate-800 transition-colors",
+              if(can_click,
+                do: "cursor-pointer hover:bg-indigo-100 dark:hover:bg-indigo-900",
+                else: "cursor-default"
+              )
+            ]}
+          >
+            <%= cond do %>
+              <% mark == :neutral -> %>
+                <span class="size-[82%] rounded-md bg-slate-400 dark:bg-slate-600"></span>
+              <% mark -> %>
+                <span class={[
+                  "size-[82%] rounded-md flex items-center justify-center text-base sm:text-lg leading-none",
+                  @seats[mark].class,
+                  @game.last_move == pos &&
+                    "ring-2 ring-slate-900 dark:ring-white ring-offset-1 ring-offset-slate-50 dark:ring-offset-slate-800",
+                  MapSet.member?(@flipped, pos) && "ring-1 ring-slate-900/50 dark:ring-white/60"
+                ]}>
+                  {@seats[mark].symbol}
+                </span>
+              <% can_click -> %>
+                <span class="size-2.5 rounded-full bg-indigo-500/60 group-hover:scale-125 transition-transform motion-reduce:transition-none"></span>
+              <% true -> %>
+            <% end %>
+          </button>
+        <% end %>
+      </div>
+    </div>
+    """
+  end
+
+  defp skipped_name(room) do
+    Enum.find_value(room.players, "プレイヤー", &(&1.id == room.game_state.skipped_player && &1.name))
+  end
+
+  defp color_label(_seats, nil), do: "空"
+  defp color_label(_seats, :neutral), do: "中立"
+  defp color_label(seats, mark), do: seats[mark].label
+
   # Helpers
 
-  defp my_turn?(room, player_id) do
-    room.status == :playing and
-      is_map(room.game_state) and
-      room.game_state.current_turn == player_id
-  end
+  # Sends a JSON payload to the game's parse_action/1, like an external client would
+  defp act(payload), do: JS.push("game_action", value: payload)
+
+  defp my_turn?(room, player_id), do: player_id in Games.active_players(room)
 
   defp cell_value(room, pos) do
     if is_map(room.game_state) do
