@@ -19,8 +19,10 @@ defmodule CaissaWeb.LobbyChannelTest do
     on_exit(fn -> Manager.close_room(room_id) end)
 
     assert_push "room_updated", %{room: %{room_id: ^room_id, status: "waiting"}}
+    refute_push "room_updated", %{room: %{room_id: ^room_id}}
 
     assert :ok = Manager.close_room(room_id)
     assert_push "room_closed", %{room_id: ^room_id}
+    refute_push "room_closed", %{room_id: ^room_id}
   end
 end

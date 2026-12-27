@@ -62,10 +62,11 @@ stateDiagram-v2
 
 ### 無操作タイムアウトの仕組み
 - `Caissa.Room.Server` は `use GenServer, restart: :transient` で起動されます。
-- 参加・アクション・リセットなどの操作があるたびにタイマー（デフォルト 30 分、`idle_timeout_ms` オプションで変更可能）をリセットします。
+- 参加・アクション・リセットが**成功する**たびにタイマー（デフォルト 30 分、`idle_timeout_ms` オプションで変更可能）をリセットします。拒否された操作（満員時の参加や手番外の操作など）では延長されません。
+- プレイヤーが 1 人もいないルームには、短い `empty_timeout_ms`（デフォルト 5 分）が適用されます。最初の 1 人が参加した時点で `idle_timeout_ms` に切り替わります。
 - 無操作のままタイムアウトすると、以下の順序で安全に終了します：
   1. `Registry.unregister/2` で即座に登録を解除
-  2. `"room:#{room_id}"` と `"lobby"` トピックへ `{:room_closed, room_id}` をブロードキャスト
+  2. `"caissa:room:#{room_id}"` と `"caissa:lobby"` トピックへ `{:room_closed, room_id}` をブロードキャスト
   3. `{:stop, :normal, state}` を返して正常終了（`restart: :transient` のため再起動されずメモリが解放される）
 
 ---
@@ -74,8 +75,10 @@ stateDiagram-v2
 
 | トピック | 配信されるメッセージ | 購読者 |
 | --- | --- | --- |
-| `"lobby"` | `{:room_updated, snapshot}`, `{:room_closed, room_id}` | `CaissaWeb.LobbyLive` |
-| `"room:#{room_id}"` | `{:room_updated, snapshot}`, `{:room_closed, room_id}` | `CaissaWeb.RoomLive` |
+| `"caissa:lobby"` | `{:room_updated, snapshot}`, `{:room_closed, room_id}` | `CaissaWeb.LobbyLive`, `CaissaWeb.LobbyChannel` |
+| `"caissa:room:#{room_id}"` | `{:room_updated, snapshot}`, `{:room_closed, room_id}` | `CaissaWeb.RoomLive`, `CaissaWeb.RoomChannel` |
+
+これらは内部用のトピックです。外部クライアントが参加する Phoenix Channels のトピック（`"lobby"` / `"room:<id>"`）とは、意図的に名前を分けています。Channel プロセスは参加したトピックを自動で購読するため、同じ名前にすると更新が二重に届きます。
 
 ### 複数タブ対戦と観戦モード
 - `CaissaWeb.RoomLive` は WebSocket 接続時（`connected?(socket)`）にタブごとに独立した `player_id` を採番します。

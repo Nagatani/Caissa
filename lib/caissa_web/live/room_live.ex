@@ -514,7 +514,7 @@ defmodule CaissaWeb.RoomLive do
               <div class="flex justify-between">
                 <span>PubSub トピック</span>
                 <span class="font-mono text-slate-800 dark:text-slate-200">
-                  room:{@room_id}
+                  {Caissa.Room.Server.room_topic(@room_id)}
                 </span>
               </div>
               <div class="flex justify-between">

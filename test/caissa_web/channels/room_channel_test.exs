@@ -86,6 +86,28 @@ defmodule CaissaWeb.RoomChannelTest do
     }
   end
 
+  test "pushes each room update and close exactly once" do
+    room_id = create_test_room()
+
+    {:ok, _reply, socket} =
+      UserSocket
+      |> socket(nil, %{})
+      |> subscribe_and_join(RoomChannel, "room:#{room_id}", %{"name" => "Alice"})
+
+    # The joiner's own join is broadcast too
+    assert_push "room_updated", %{room: %{status: "waiting"}}
+
+    {:ok, _} = Manager.join_room(room_id, %{id: "p2", name: "Bob"})
+    _ = :sys.get_state(socket.channel_pid)
+    assert_push "room_updated", %{room: %{status: "playing"}}
+    refute_push "room_updated", _
+
+    :ok = Manager.close_room(room_id)
+    _ = :sys.get_state(socket.channel_pid)
+    assert_push "room_closed", %{room_id: ^room_id}
+    refute_push "room_closed", _
+  end
+
   test "returns room_not_found when joining nonexistent room" do
     assert {:error, %{reason: "room_not_found"}} =
              UserSocket

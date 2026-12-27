@@ -80,16 +80,22 @@ defmodule Caissa.Room.Server do
   end
 
   @doc """
-  Returns the PubSub topic for a specific room.
+  Returns the internal PubSub topic for a specific room.
+
+  The `caissa:` prefix keeps it distinct from the `"room:<id>"` Phoenix Channel topic.
+  Channel processes are subscribed to their own topic automatically, so sharing the
+  name on the same PubSub server would deliver every update twice.
   """
   @spec room_topic(String.t()) :: String.t()
-  def room_topic(room_id), do: "room:#{room_id}"
+  def room_topic(room_id), do: "caissa:room:#{room_id}"
 
   @doc """
-  Returns the PubSub topic for lobby-wide room updates.
+  Returns the internal PubSub topic for lobby-wide room updates.
+
+  See `room_topic/1` for why it differs from the `"lobby"` Channel topic.
   """
   @spec lobby_topic() :: String.t()
-  def lobby_topic, do: "lobby"
+  def lobby_topic, do: "caissa:lobby"
 
   # Server Callbacks
 
@@ -141,10 +147,10 @@ defmodule Caissa.Room.Server do
 
   @impl true
   def handle_call({:join, player}, _from, state) do
-    state = reset_idle_timeout(state)
-
     case do_join(state, player) do
       {:ok, new_state} ->
+        # Must run on the joined state: an empty room uses the shorter empty_timeout_ms
+        new_state = reset_idle_timeout(new_state)
         snapshot = to_snapshot(new_state)
         broadcast_room(new_state.room_id, {:room_updated, snapshot})
         broadcast_lobby(new_state)
@@ -157,19 +163,18 @@ defmodule Caissa.Room.Server do
 
   @impl true
   def handle_call({:action, player_id, action}, _from, %{status: :playing} = state) do
-    state = reset_idle_timeout(state)
-
     case state.game_module.handle_action(state.game_state, player_id, action) do
       {:ok, new_game_state} ->
         result = state.game_module.check_status(new_game_state)
         new_status = if result == :ongoing, do: :playing, else: :finished
 
-        new_state = %{
-          state
-          | game_state: new_game_state,
-            status: new_status,
-            game_result: result
-        }
+        new_state =
+          reset_idle_timeout(%{
+            state
+            | game_state: new_game_state,
+              status: new_status,
+              game_result: result
+          })
 
         snapshot = to_snapshot(new_state)
         broadcast_room(new_state.room_id, {:room_updated, snapshot})
@@ -197,19 +202,18 @@ defmodule Caissa.Room.Server do
 
   @impl true
   def handle_call(:reset, _from, %{status: :finished} = state) do
-    state = reset_idle_timeout(state)
-
     if Games.valid_player_count?(state.game_module, length(state.players)) do
       new_game_state = state.game_module.init_state(%{players: state.players})
       updated_players = assign_roles(state.players, new_game_state)
 
-      new_state = %{
-        state
-        | players: updated_players,
-          game_state: new_game_state,
-          status: :playing,
-          game_result: :ongoing
-      }
+      new_state =
+        reset_idle_timeout(%{
+          state
+          | players: updated_players,
+            game_state: new_game_state,
+            status: :playing,
+            game_result: :ongoing
+        })
 
       snapshot = to_snapshot(new_state)
       broadcast_room(new_state.room_id, {:room_updated, snapshot})
@@ -226,11 +230,16 @@ defmodule Caissa.Room.Server do
   end
 
   @impl true
-  def handle_info(:idle_timeout, state) do
+  def handle_info({:timeout, ref, :idle_timeout}, %{timeout_ref: ref} = state) do
     Registry.unregister(Caissa.Room.Registry, state.room_id)
     broadcast_room(state.room_id, {:room_closed, state.room_id})
     Phoenix.PubSub.broadcast(@pubsub, lobby_topic(), {:room_closed, state.room_id})
     {:stop, :normal, state}
+  end
+
+  # A timer that fired just before being cancelled is already in the mailbox; ignore it.
+  def handle_info({:timeout, _stale_ref, :idle_timeout}, state) do
+    {:noreply, state}
   end
 
   # Private helpers
@@ -344,7 +353,7 @@ defmodule Caissa.Room.Server do
         state
 
       ms when is_integer(ms) and ms > 0 ->
-        ref = Process.send_after(self(), :idle_timeout, ms)
+        ref = :erlang.start_timer(ms, self(), :idle_timeout)
         %{state | timeout_ref: ref}
     end
   end
@@ -353,7 +362,7 @@ defmodule Caissa.Room.Server do
   defp min_timeout(ms, default) when is_integer(ms), do: min(ms, default)
 
   defp reset_idle_timeout(%{timeout_ref: ref} = state) when is_reference(ref) do
-    Process.cancel_timer(ref)
+    :erlang.cancel_timer(ref)
     schedule_idle_timeout(%{state | timeout_ref: nil})
   end
 

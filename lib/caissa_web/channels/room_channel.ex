@@ -18,10 +18,11 @@ defmodule CaissaWeb.RoomChannel do
     player_id = resolve_player_id(room_id, Map.get(params, "reconnect_token"))
     player_name = resolve_player_name(Map.get(params, "name"))
 
+    # Subscribe before reading the state so no update is missed in between
+    Manager.subscribe_room(room_id)
+
     case Manager.join_room(room_id, %{id: player_id, name: player_name}) do
       {:ok, snapshot} ->
-        Manager.subscribe_room(room_id)
-
         socket =
           socket
           |> assign(:room_id, room_id)
@@ -41,8 +42,6 @@ defmodule CaissaWeb.RoomChannel do
       {:error, :room_full} ->
         case Manager.get_room_state(room_id) do
           {:ok, snapshot} ->
-            Manager.subscribe_room(room_id)
-
             socket =
               socket
               |> assign(:room_id, room_id)

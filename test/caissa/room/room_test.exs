@@ -15,6 +15,13 @@ defmodule Caissa.Room.RoomTest do
     end)
   end
 
+  defp timeout_ref(room_id) do
+    {:ok, pid} = RoomRegistry.lookup(room_id)
+    :sys.get_state(pid).timeout_ref
+  end
+
+  defp remaining_timeout(room_id), do: :erlang.read_timer(timeout_ref(room_id))
+
   describe "room lifecycle and player management" do
     test "creates a room, joins players, starts game, and rejects overflow players" do
       room_id = unique_room_id("LIFE")
@@ -144,6 +151,45 @@ defmodule Caissa.Room.RoomTest do
 
       assert_receive {:room_closed, ^room_id}, 1_000
       assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 1_000
+    end
+
+    test "switches from empty_timeout_ms to idle_timeout_ms once the first player joins" do
+      room_id = unique_room_id("FIRSTJOIN")
+      cleanup_room(room_id)
+
+      {:ok, ^room_id} =
+        Manager.create_room(room_id: room_id, idle_timeout_ms: 60_000, empty_timeout_ms: 5_000)
+
+      assert remaining_timeout(room_id) <= 5_000
+      {:ok, _} = Manager.join_room(room_id, %{id: "p1", name: "Alice"})
+      assert remaining_timeout(room_id) > 5_000
+    end
+
+    test "rejected joins and actions do not extend the idle timeout" do
+      room_id = unique_room_id("REJECTED")
+      cleanup_room(room_id)
+      {:ok, ^room_id} = Manager.create_room(room_id: room_id, creator: %{id: "p1", name: "A"})
+      {:ok, _} = Manager.join_room(room_id, %{id: "p2", name: "B"})
+      timer = timeout_ref(room_id)
+
+      assert {:error, :room_full} = Manager.join_room(room_id, %{id: "p3", name: "C"})
+      assert {:error, :not_your_turn} = Manager.perform_action(room_id, "p2", {:place, 0})
+      assert timeout_ref(room_id) == timer
+
+      assert {:ok, _} = Manager.perform_action(room_id, "p1", {:place, 0})
+      assert timeout_ref(room_id) != timer
+    end
+
+    test "ignores a stale timeout message from a replaced timer" do
+      room_id = unique_room_id("STALE")
+      cleanup_room(room_id)
+      {:ok, ^room_id} = Manager.create_room(room_id: room_id)
+      {:ok, pid} = RoomRegistry.lookup(room_id)
+      stale = timeout_ref(room_id)
+      {:ok, _} = Manager.join_room(room_id, %{id: "p1", name: "Alice"})
+
+      send(pid, {:timeout, stale, :idle_timeout})
+      assert {:ok, %{status: :waiting}} = Manager.get_room_state(room_id)
     end
 
     test "enforces max_rooms limit to prevent resource exhaustion" do
