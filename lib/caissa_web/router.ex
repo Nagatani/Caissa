@@ -12,8 +12,9 @@ defmodule CaissaWeb.Router do
 
   pipeline :api do
     plug CaissaWeb.Plugs.CORS
-    plug CaissaWeb.Plugs.ApiAuth
+    # Before ApiAuth, so failed API key attempts are limited too
     plug CaissaWeb.Plugs.RateLimit, scope: :api, limit: 60, window_ms: 60_000
+    plug CaissaWeb.Plugs.ApiAuth
     plug :accepts, ["json"]
   end
 

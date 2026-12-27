@@ -13,6 +13,7 @@ defmodule Caissa.Application do
       {Phoenix.PubSub, name: Caissa.PubSub},
       CaissaWeb.RateLimiter,
       Caissa.Room.Registry,
+      Caissa.Room.OwnerRegistry,
       Caissa.Room.Supervisor,
       # Start to serve requests, typically the last entry
       CaissaWeb.Endpoint

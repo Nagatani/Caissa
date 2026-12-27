@@ -91,7 +91,7 @@ defmodule CaissaWeb.RoomChannel do
     if socket.assigns.role_mode != :player do
       {:reply, {:error, %{reason: "spectator_cannot_reset"}}, socket}
     else
-      case Manager.reset_room(socket.assigns.room_id) do
+      case Manager.reset_room(socket.assigns.room_id, socket.assigns.player_id) do
         {:ok, snapshot} ->
           {:reply, {:ok, %{room: RoomSerializer.serialize_room(snapshot)}}, socket}
 

@@ -11,12 +11,18 @@ defmodule CaissaWeb.Endpoint do
     same_site: "Lax"
   ]
 
+  # Runs before socket dispatch, so HTTP, Channels, and LiveView share the same client IP
+  def call(conn, opts), do: conn |> CaissaWeb.ClientIP.put() |> super(opts)
+
   socket "/live", Phoenix.LiveView.Socket,
-    websocket: [connect_info: [session: @session_options]],
-    longpoll: [connect_info: [session: @session_options]]
+    websocket: [connect_info: [:x_headers, session: @session_options]],
+    longpoll: [connect_info: [:x_headers, session: @session_options]]
 
   socket "/socket", CaissaWeb.UserSocket,
-    websocket: [check_origin: {CaissaWeb.OriginPolicy, :check_socket_origin?, []}],
+    websocket: [
+      check_origin: {CaissaWeb.OriginPolicy, :check_socket_origin?, []},
+      connect_info: [:x_headers]
+    ],
     longpoll: false
 
   # Serve at "/" the static files from "priv/static" directory.

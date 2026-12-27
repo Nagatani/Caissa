@@ -9,6 +9,7 @@ defmodule Caissa.Room.Server do
   use GenServer, restart: :transient
 
   alias Caissa.Games
+  alias Caissa.Room.OwnerRegistry
   alias Caissa.Room.Registry, as: RoomRegistry
 
   @default_idle_timeout_ms :timer.minutes(30)
@@ -74,9 +75,9 @@ defmodule Caissa.Room.Server do
     GenServer.call(via_or_pid(room_or_pid), {:action, player_id, action})
   end
 
-  @spec reset(String.t() | pid()) :: {:ok, snapshot()} | {:error, atom()}
-  def reset(room_or_pid) do
-    GenServer.call(via_or_pid(room_or_pid), :reset)
+  @spec reset(String.t() | pid(), String.t()) :: {:ok, snapshot()} | {:error, atom()}
+  def reset(room_or_pid, player_id) do
+    GenServer.call(via_or_pid(room_or_pid), {:reset, player_id})
   end
 
   @doc """
@@ -113,6 +114,7 @@ defmodule Caissa.Room.Server do
       )
 
     initial_players = Keyword.get(opts, :initial_players, [])
+    OwnerRegistry.register(Keyword.get(opts, :owner))
 
     state = %__MODULE__{
       room_id: room_id,
@@ -201,31 +203,36 @@ defmodule Caissa.Room.Server do
   end
 
   @impl true
-  def handle_call(:reset, _from, %{status: :finished} = state) do
-    if Games.valid_player_count?(state.game_module, length(state.players)) do
-      new_game_state = state.game_module.init_state(%{players: state.players})
-      updated_players = assign_roles(state.players, new_game_state)
+  def handle_call({:reset, player_id}, _from, %{status: :finished} = state) do
+    cond do
+      not Enum.any?(state.players, &(&1.id == player_id)) ->
+        {:reply, {:error, :not_a_player}, state}
 
-      new_state =
-        reset_idle_timeout(%{
-          state
-          | players: updated_players,
-            game_state: new_game_state,
-            status: :playing,
-            game_result: :ongoing
-        })
+      not Games.valid_player_count?(state.game_module, length(state.players)) ->
+        {:reply, {:error, :not_enough_players}, state}
 
-      snapshot = to_snapshot(new_state)
-      broadcast_room(new_state.room_id, {:room_updated, snapshot})
-      broadcast_lobby(new_state)
-      {:reply, {:ok, snapshot}, new_state}
-    else
-      {:reply, {:error, :not_enough_players}, state}
+      true ->
+        new_game_state = state.game_module.init_state(%{players: state.players})
+        updated_players = assign_roles(state.players, new_game_state)
+
+        new_state =
+          reset_idle_timeout(%{
+            state
+            | players: updated_players,
+              game_state: new_game_state,
+              status: :playing,
+              game_result: :ongoing
+          })
+
+        snapshot = to_snapshot(new_state)
+        broadcast_room(new_state.room_id, {:room_updated, snapshot})
+        broadcast_lobby(new_state)
+        {:reply, {:ok, snapshot}, new_state}
     end
   end
 
   @impl true
-  def handle_call(:reset, _from, state) do
+  def handle_call({:reset, _player_id}, _from, state) do
     {:reply, {:error, :game_not_finished}, state}
   end
 

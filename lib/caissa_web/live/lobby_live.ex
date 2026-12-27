@@ -3,6 +3,8 @@ defmodule CaissaWeb.LobbyLive do
 
   alias Caissa.Games
   alias Caissa.Room.Manager
+  alias CaissaWeb.ClientIP
+  alias CaissaWeb.RoomCreation
 
   @random_titles ~w(Knight Rook Bishop Queen King Pawn Tactician Strategist)
 
@@ -25,6 +27,7 @@ defmodule CaissaWeb.LobbyLive do
     {:ok,
      socket
      |> assign(:page_title, "ロビー")
+     |> assign(:client_ip, ClientIP.get(get_connect_info(socket, :x_headers)))
      |> assign(:form, form)
      |> assign(:player_name, "")
      |> assign(:game_options, Enum.map(games, &{&1.name, &1.id}))
@@ -49,7 +52,7 @@ defmodule CaissaWeb.LobbyLive do
     game_id = Map.get(params, "game_id", Games.metadata(Games.default_game()).id)
     player_name = resolve_player_name(Map.get(params, "player_name", ""))
 
-    case Manager.create_room(game_id: game_id) do
+    case RoomCreation.create(socket.assigns.client_ip, game_id) do
       {:ok, room_id} ->
         {:noreply, push_navigate(socket, to: ~p"/rooms/#{room_id}?#{%{name: player_name}}")}
 
@@ -59,6 +62,14 @@ defmodule CaissaWeb.LobbyLive do
            socket,
            :error,
            "現在ルーム数が上限に達しています。しばらく待ってから再度お試しください。"
+         )}
+
+      {:error, reason} when reason in [:rate_limit_exceeded, :max_rooms_per_owner_reached] ->
+        {:noreply,
+         put_flash(
+           socket,
+           :error,
+           "同じ接続元から作成できるルーム数の上限に達しました。しばらく待ってから再度お試しください。"
          )}
 
       {:error, reason} ->

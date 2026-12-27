@@ -8,6 +8,8 @@ defmodule CaissaWeb.LobbyChannel do
 
   alias Caissa.Games
   alias Caissa.Room.Manager
+  alias CaissaWeb.ClientIP
+  alias CaissaWeb.RoomCreation
   alias CaissaWeb.RoomSerializer
 
   @impl true
@@ -27,7 +29,9 @@ defmodule CaissaWeb.LobbyChannel do
     default_game_id = Games.metadata(Games.default_game()).id
     game_id = Map.get(params, "game_id", default_game_id)
 
-    with {:ok, room_id} <- Manager.create_room(game_id: game_id),
+    client_ip = Map.get(socket.assigns, :client_ip) || ClientIP.get(nil)
+
+    with {:ok, room_id} <- RoomCreation.create(client_ip, game_id),
          {:ok, snapshot} <- Manager.get_room_state(room_id) do
       reply = %{
         room_id: room_id,

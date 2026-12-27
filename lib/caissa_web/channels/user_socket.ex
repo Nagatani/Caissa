@@ -6,17 +6,42 @@ defmodule CaissaWeb.UserSocket do
 
   use Phoenix.Socket
 
+  alias CaissaWeb.ClientIP
   alias CaissaWeb.Plugs.ApiAuth
+  alias CaissaWeb.RateLimiter
+
+  # Failed API key attempts allowed per IP
+  @auth_failure_limit 10
+  @auth_failure_window_ms :timer.minutes(1)
 
   channel "lobby", CaissaWeb.LobbyChannel
   channel "room:*", CaissaWeb.RoomChannel
 
   @impl true
-  def connect(params, socket, _connect_info) do
-    if ApiAuth.authorized?(Map.get(params, "api_key")) do
-      {:ok, socket}
-    else
-      :error
+  def connect(params, socket, connect_info) do
+    client_ip = ClientIP.get(connect_info[:x_headers])
+
+    cond do
+      RateLimiter.exceeded?(
+        :socket_auth_failure,
+        client_ip,
+        @auth_failure_limit,
+        @auth_failure_window_ms
+      ) ->
+        :error
+
+      ApiAuth.authorized?(Map.get(params, "api_key")) ->
+        {:ok, assign(socket, :client_ip, client_ip)}
+
+      true ->
+        RateLimiter.check_rate(
+          :socket_auth_failure,
+          client_ip,
+          @auth_failure_limit,
+          @auth_failure_window_ms
+        )
+
+        :error
     end
   end
 

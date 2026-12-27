@@ -25,6 +25,8 @@
 
 Caissa は本番環境において以下のセキュリティ機構を備えています：
 - `CaissaWeb.OriginPolicy` による同一オリジン・ホワイトリスト制御（HTTP REST API / WebSocket 共通）
-- `CaissaWeb.RateLimiter` による IP 単位のレート制限および `CAISSA_MAX_ROOMS` による同時ルーム数上限
+- `CaissaWeb.RateLimiter` による IP 単位のレート制限（API・ルーム作成・WebSocket の認証失敗）
+- `CAISSA_MAX_ROOMS` / `CAISSA_MAX_ROOMS_PER_IP` による同時ルーム数上限（全体・IP 単位）
+- `CaissaWeb.ClientIP` による接続元 IP の判定（設定したプロキシヘッダーのみ信頼）
 - `CaissaWeb.Plugs.ApiAuth` による任意の API キー認証（定数時間比較）
 - `Phoenix.Token` による署名付き再接続トークン（`player_id` なりすまし防止）

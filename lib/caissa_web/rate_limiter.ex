@@ -47,6 +47,20 @@ defmodule CaissaWeb.RateLimiter do
   end
 
   @doc """
+  Returns whether `limit` hits were already recorded in the current window, without
+  recording a new one.
+  """
+  @spec exceeded?(atom(), String.t(), pos_integer(), pos_integer()) :: boolean()
+  def exceeded?(scope, key, limit, window_ms) do
+    bucket = div(System.system_time(:millisecond), window_ms)
+
+    case :ets.lookup(@table, {scope, key, bucket}) do
+      [{_key, count, _expires_at}] -> count >= limit
+      [] -> false
+    end
+  end
+
+  @doc """
   Clears all rate-limit buckets (useful in tests).
   """
   @spec reset() :: :ok
