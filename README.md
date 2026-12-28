@@ -15,7 +15,7 @@ mix phx.new arcade --no-ecto --no-mailer --no-tailwind
 cd arcade
 ```
 
-`mix.exs` の `deps` の一覧に `{:caissa, github: "Nagatani/Caissa", tag: "v0.2.0"},` を足し、組み込みます。
+`mix.exs` の `deps` の一覧に `{:caissa, github: "Nagatani/Caissa", tag: "v0.3.0"},` を足し、組み込みます。
 
 ```bash
 mix deps.get
@@ -79,6 +79,7 @@ mix precommit                   # 両方の書式・警告・テストを確認
 | **はじめてゲームを作る** | [はじめてのゲーム作り（30分） (`docs/tutorial.md`)](docs/tutorial.md) | 準備から、ルール、盤面、テスト、公開まで |
 | **既存のアプリに組み込む・設定を変える** | [組み込みの詳細 (`docs/installation.md`)](docs/installation.md) | `mix caissa.install` の変更点、手作業の手順、ログインや見た目のオプション、設定の一覧 |
 | **ゲーム作りの機能を調べる** | [ゲーム作りのガイド (`docs/adding_a_game.md`)](docs/adding_a_game.md) | ルールと盤面のコールバック、制限時間・同時手番・非公開情報・ボット、CI の注意点 |
+| **テーマと効果音を付ける** | [Letforge でテーマと効果音を付ける (`docs/letforge.md`)](docs/letforge.md) | UI ライブラリ Letforge の取り込み、色の変数のつなぎ方、手番と勝敗の効果音 |
 | **別フロントエンド（HTML/JS 等）から使う** | [外部フロントエンド連携ガイド (`docs/external_frontend.md`)](docs/external_frontend.md) | REST JSON API・Phoenix Channels プロトコル仕様、JSON スキーマ、`Caissa-front-sample` 連携、オリジン/API キー制御 |
 | **クラウド（Fly.io）へ公開する** | [Fly.io デプロイガイド (`docs/deploy_flyio.md`)](docs/deploy_flyio.md) | DB 不要・1コンテナ構成での公開手順、`/health` チェック、無料枠向け `fly.toml`・環境変数設定 |
 | **セキュリティ方針を確認する** | [セキュリティポリシー (`SECURITY.md`)](SECURITY.md) | サポート対象、脆弱性報告手順（Private Vulnerability Reporting）、搭載セキュリティ機能一覧 |

@@ -9,7 +9,7 @@ Caissa は、Phoenix のアプリに組み込むライブラリです。初め�
 
 ## `mix caissa.install` が行うこと
 
-`mix.exs` に `{:caissa, github: "Nagatani/Caissa", tag: "v0.2.0"}` を足して `mix deps.get` を実行したあと、`mix caissa.install` を実行します。ロビーの場所は `--path /play` のように変えられます（既定は `/games`）。
+`mix.exs` に `{:caissa, github: "Nagatani/Caissa", tag: "v0.3.0"}` を足して `mix deps.get` を実行したあと、`mix caissa.install` を実行します。ロビーの場所は `--path /play` のように変えられます（既定は `/games`）。
 
 `tag:` は使う版です。[リリースの一覧](https://github.com/Nagatani/Caissa/releases) から選びます。公開前の最新の変更を試すときは、代わりに `branch: "main"` と書きます。
 
@@ -64,6 +64,23 @@ Caissa の CSS は、`caissa_live` のパスの下（`/games/caissa-css/`）か�
 | `--caissa-font` / `--caissa-radius` / `--caissa-shadow` | 書体、角丸、影 |
 
 `light-dark(明るいとき, 暗いとき)` の1つの式で、両方の配色を指定できます。配色はブラウザの設定に従い、`<html data-theme="light">` か `"dark"` があればそちらを優先します。
+
+## 効果音や通知を付ける
+
+部屋の画面は、次のイベントを `window` に送ります。音や通知は、アプリの `app.js` で自由に付けられます。
+
+| イベント | 送られるとき | `event.detail` |
+| --- | --- | --- |
+| `phx:caissa:turn` | 自分が操作できるようになった | `{}` |
+| `phx:caissa:finished` | 対局が終わった | `{result: "win"}`、`"lose"`、`"draw"`、`"over"`（観戦中、または勝敗がつかずに終わったとき） |
+
+```javascript
+window.addEventListener("phx:caissa:turn", () => new Audio("/sounds/turn.mp3").play())
+```
+
+v0.3.0 以降で使えます。ページを開いた時点の状態では送られません。ブラウザは、そのページで一度も操作していない人には音を鳴らしません。
+
+[Letforge](letforge.md) を使うと、テーマと効果音をまとめて付けられます。
 
 ## 外部のクライアントから使う
 
