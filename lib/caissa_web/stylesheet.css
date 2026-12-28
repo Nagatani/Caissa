@@ -17,12 +17,16 @@
   --caissa-text: light-dark(#0f172a, #f1f5f9);
   --caissa-muted: light-dark(#526074, #94a3b8);
   --caissa-accent: #4f39f6;
+  --caissa-accent-hover: color-mix(in oklab, var(--caissa-accent) 88%, white);
   --caissa-on-accent: #fff;
   --caissa-accent-text: light-dark(#432dd7, #a3b3ff);
   --caissa-success-text: light-dark(#047857, #34d399);
   --caissa-danger-text: light-dark(#d4133f, #fb7185);
+  --caissa-focus: var(--caissa-accent-text);
   --caissa-font: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   --caissa-radius: 0.75rem;
+  --caissa-radius-full: 100vmax;
+  --caissa-border-width: 1px;
   --caissa-shadow: 0 1px 3px rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
 
   --caissa-red: #e11d48;
@@ -103,7 +107,7 @@
     }
 
     :focus-visible {
-      outline: 2px solid var(--caissa-accent-text);
+      outline: 2px solid var(--caissa-focus);
       outline-offset: 2px;
     }
   }
@@ -138,7 +142,7 @@
   position: sticky;
   inset-block-start: 0;
   z-index: 30;
-  border-block-end: 1px solid var(--caissa-border);
+  border-block-end: var(--caissa-border-width) solid var(--caissa-border);
   background: color-mix(in srgb, var(--caissa-surface) 80%, transparent);
   backdrop-filter: blur(12px);
 
@@ -227,7 +231,7 @@
 .caissa-theme {
   display: flex;
   padding: 2px;
-  border-radius: 100vmax;
+  border-radius: var(--caissa-radius-full);
   background: var(--caissa-sunken);
 
   /* The app has no script for themes, or its own kind of themes */
@@ -237,7 +241,7 @@
 
   & button {
     padding: 0.5rem;
-    border-radius: 100vmax;
+    border-radius: var(--caissa-radius-full);
     color: var(--caissa-muted);
     font-size: 1rem;
 
@@ -297,7 +301,7 @@
 
 .caissa-card {
   padding: 1.5rem;
-  border: 1px solid var(--caissa-border);
+  border: var(--caissa-border-width) solid var(--caissa-border);
   border-radius: calc(var(--caissa-radius) * 1.33);
   background: var(--caissa-surface);
   box-shadow: var(--caissa-shadow);
@@ -370,8 +374,8 @@
   gap: 0.25rem;
   flex: none;
   padding: 0.0625rem 0.5rem;
-  border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent);
-  border-radius: 100vmax;
+  border: var(--caissa-border-width) solid color-mix(in srgb, var(--tone) 30%, transparent);
+  border-radius: var(--caissa-radius-full);
   background: color-mix(in srgb, var(--tone) 14%, transparent);
   color: var(--tone-text);
   font-size: 0.75rem;
@@ -382,10 +386,10 @@
 .caissa-tag {
   flex: none;
   padding: 0.125rem 0.375rem;
-  border-radius: 0.25rem;
+  border-radius: calc(var(--caissa-radius) * 0.33);
   background: color-mix(in srgb, var(--tone) 18%, transparent);
   color: var(--tone-text);
-  font-size: 0.625rem;
+  font-size: 0.6875rem;
   font-weight: 700;
   line-height: 1.5;
   white-space: nowrap;
@@ -416,7 +420,7 @@
   justify-content: center;
   gap: 0.375rem;
   padding: 0.5rem 0.875rem;
-  border: 1px solid var(--caissa-border-strong);
+  border: var(--caissa-border-width) solid var(--caissa-border-strong);
   border-radius: var(--caissa-radius);
   background: var(--caissa-surface);
   font-size: 0.75rem;
@@ -442,7 +446,7 @@
     color: var(--caissa-on-accent);
 
     &:enabled:hover {
-      background: color-mix(in oklab, var(--caissa-accent) 88%, white);
+      background: var(--caissa-accent-hover);
     }
   }
 
@@ -488,15 +492,15 @@
   & select {
     inline-size: 100%;
     padding: 0.625rem 0.875rem;
-    border: 1px solid var(--caissa-border-strong);
+    border: var(--caissa-border-width) solid var(--caissa-border-strong);
     border-radius: var(--caissa-radius);
     background: var(--caissa-bg);
     /* iOS zooms in on smaller text */
     font-size: max(0.875rem, 14px);
 
     &:focus {
-      border-color: var(--caissa-accent-text);
-      outline: 2px solid color-mix(in srgb, var(--caissa-accent-text) 30%, transparent);
+      border-color: var(--caissa-focus);
+      outline: 2px solid color-mix(in srgb, var(--caissa-focus) 30%, transparent);
       outline-offset: 0;
     }
 
@@ -514,7 +518,7 @@
 .caissa-notice {
   inline-size: 100%;
   padding: 2rem;
-  border: 1px dashed var(--caissa-border-strong);
+  border: var(--caissa-border-width) dashed var(--caissa-border-strong);
   border-radius: var(--caissa-radius);
   background: var(--caissa-bg);
   color: var(--caissa-muted);
@@ -551,7 +555,7 @@
   align-items: flex-start;
   gap: 0.75rem;
   padding: 0.875rem 1rem;
-  border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent);
+  border: var(--caissa-border-width) solid color-mix(in srgb, var(--tone) 40%, transparent);
   border-radius: var(--caissa-radius);
   background: color-mix(in srgb, var(--tone) 14%, var(--caissa-surface));
   color: var(--tone-text);
@@ -622,7 +626,7 @@
 
 .caissa-count {
   padding: 0.625rem 1rem;
-  border: 1px solid var(--caissa-border);
+  border: var(--caissa-border-width) solid var(--caissa-border);
   border-radius: var(--caissa-radius);
   background: var(--caissa-sunken);
   color: var(--caissa-muted);
@@ -678,7 +682,7 @@
   justify-content: space-between;
   gap: 0.75rem 1rem;
   padding: 1rem;
-  border: 1px solid var(--caissa-border);
+  border: var(--caissa-border-width) solid var(--caissa-border);
   border-radius: var(--caissa-radius);
   background: var(--caissa-bg);
   transition: border-color 0.15s;
@@ -744,7 +748,7 @@
 
   & .caissa-room-id {
     padding: 0.125rem 0.5rem;
-    border: 1px solid var(--caissa-border);
+    border: var(--caissa-border-width) solid var(--caissa-border);
     border-radius: calc(var(--caissa-radius) * 0.5);
     background: var(--caissa-sunken);
     font-size: 0.75rem;
@@ -778,7 +782,7 @@
   justify-content: center;
   gap: 0.625rem;
   padding: 0.75rem 1rem;
-  border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent);
+  border: var(--caissa-border-width) solid color-mix(in srgb, var(--tone) 28%, transparent);
   border-radius: var(--caissa-radius);
   background: color-mix(in srgb, var(--tone) 14%, transparent);
   color: var(--tone-text);
@@ -800,7 +804,7 @@
 }
 
 .caissa-rankings {
-  border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent);
+  border: var(--caissa-border-width) solid color-mix(in srgb, var(--tone) 28%, transparent);
   border-radius: var(--caissa-radius);
   background: color-mix(in srgb, var(--tone) 10%, transparent);
   font-size: 0.875rem;
@@ -812,7 +816,7 @@
     padding: 0.625rem 1rem;
 
     & + li {
-      border-block-start: 1px solid color-mix(in srgb, var(--tone) 20%, transparent);
+      border-block-start: var(--caissa-border-width) solid color-mix(in srgb, var(--tone) 20%, transparent);
     }
 
     &.caissa-first {
@@ -845,7 +849,7 @@
     align-items: center;
     gap: 0.75rem;
     padding: 0.875rem;
-    border: 1px solid var(--caissa-border);
+    border: var(--caissa-border-width) solid var(--caissa-border);
     border-radius: var(--caissa-radius);
     background: var(--caissa-bg);
 

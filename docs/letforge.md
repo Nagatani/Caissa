@@ -11,7 +11,7 @@ caissa.fly.dev（このリポジトリの `server/`）では、画面右下の�
 アプリのフォルダで実行します。コピーには Node.js が必要です。ビルドや本番環境には要りません。
 
 ```bash
-npx https://nagatani.github.io/Letforge/letforge-0.10.0.tgz add button --format wc --with-sound --dir assets/letforge
+npx https://nagatani.github.io/Letforge/letforge-0.11.0.tgz add button --format wc --with-sound --dir assets/letforge
 ```
 
 `--format wc` は Web Components 版です。`<tl-button>` のように、LiveView のテンプレートにそのまま書けます。

@@ -6,18 +6,18 @@
   inline-size: min(100%, 340px);
   aspect-ratio: 1;
   padding: 1rem;
-  border: 1px solid var(--caissa-border);
+  border: var(--caissa-border-width) solid var(--caissa-border);
   border-radius: calc(var(--caissa-radius) * 1.33);
-  background: light-dark(#f1f5f9, #040817);
+  background: light-dark(var(--caissa-sunken), var(--caissa-bg));
 }
 
 .cell {
   display: grid;
   place-items: center;
   min-block-size: 0;
-  border: 1px solid var(--caissa-border);
+  border: var(--caissa-border-width) solid var(--caissa-border);
   border-radius: var(--caissa-radius);
-  background: light-dark(#fff, #0f172a);
+  background: var(--caissa-surface);
   box-shadow: var(--caissa-shadow);
   font-size: 19cqi;
   font-weight: 900;
@@ -25,7 +25,7 @@
 
   &:enabled:hover {
     border-color: var(--caissa-accent-text);
-    background: light-dark(#eef2ff, #1e1b4b);
+    background: color-mix(in srgb, var(--caissa-accent-text) 12%, var(--caissa-surface));
   }
 
   &:enabled:active {
@@ -49,7 +49,7 @@
 }
 
 .o {
-  color: light-dark(#ff2056, #ff637e);
+  color: light-dark(#d4133f, #ff637e);
 }
 
 /* The seats, next to the names */
@@ -60,5 +60,5 @@
 
 .o-seat {
   background: color-mix(in srgb, #ff2056 15%, transparent);
-  color: light-dark(#ff2056, #ff637e);
+  color: light-dark(#d4133f, #ff637e);
 }
