@@ -7,7 +7,9 @@ Caissa は、Phoenix のアプリに組み込むライブラリです。初め�
 
 ## `mix caissa.install` が行うこと
 
-`mix.exs` に `{:caissa, github: "Nagatani/Caissa"}` を足して `mix deps.get` を実行したあと、`mix caissa.install` を実行します。ロビーの場所は `--path /play` のように変えられます（既定は `/games`）。
+`mix.exs` に `{:caissa, github: "Nagatani/Caissa", tag: "v0.1.0"}` を足して `mix deps.get` を実行したあと、`mix caissa.install` を実行します。ロビーの場所は `--path /play` のように変えられます（既定は `/games`）。
+
+`tag:` は使う版です。[リリースの一覧](https://github.com/Nagatani/Caissa/releases) から選びます。公開前の最新の変更を試すときは、代わりに `branch: "main"` と書きます。
 
 変更するのは次の6か所です。形が違っていて編集できないファイルは触らずに、足す内容を表示します。手作業で組み込む場合も、同じ変更をしてください。
 
