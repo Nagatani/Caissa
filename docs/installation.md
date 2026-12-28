@@ -9,7 +9,7 @@ Caissa は、Phoenix のアプリに組み込むライブラリです。初め�
 
 ## `mix caissa.install` が行うこと
 
-`mix.exs` に `{:caissa, github: "Nagatani/Caissa", tag: "v0.2.0"}` を足して `mix deps.get` を実行したあと、`mix caissa.install` を実行します。ロビーの場所は `--path /play` のように変えられます（既定は `/games`）。
+`mix.exs` に `{:caissa, github: "Nagatani/Caissa", tag: "v0.3.0"}` を足して `mix deps.get` を実行したあと、`mix caissa.install` を実行します。ロビーの場所は `--path /play` のように変えられます（既定は `/games`）。
 
 `tag:` は使う版です。[リリースの一覧](https://github.com/Nagatani/Caissa/releases) から選びます。公開前の最新の変更を試すときは、代わりに `branch: "main"` と書きます。
 
@@ -78,7 +78,7 @@ Caissa の CSS は、`caissa_live` のパスの下（`/games/caissa-css/`）か�
 window.addEventListener("phx:caissa:turn", () => new Audio("/sounds/turn.mp3").play())
 ```
 
-v0.2.0 より後の版で使えます。ページを開いた時点の状態では送られません。ブラウザは、そのページで一度も操作していない人には音を鳴らしません。
+v0.3.0 以降で使えます。ページを開いた時点の状態では送られません。ブラウザは、そのページで一度も操作していない人には音を鳴らしません。
 
 [Letforge](letforge.md) を使うと、テーマと効果音をまとめて付けられます。
 

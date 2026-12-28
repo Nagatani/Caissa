@@ -18,7 +18,7 @@ mix phx.new arcade --no-ecto --no-mailer --no-tailwind
 cd arcade
 ```
 
-`mix.exs` の `deps` の一覧に `{:caissa, github: "Nagatani/Caissa", tag: "v0.2.0"},` の1行を足します。取り込んで、アプリに組み込みます。
+`mix.exs` の `deps` の一覧に `{:caissa, github: "Nagatani/Caissa", tag: "v0.3.0"},` の1行を足します。取り込んで、アプリに組み込みます。
 
 ```bash
 mix deps.get

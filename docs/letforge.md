@@ -4,7 +4,7 @@
 
 caissa.fly.dev（このリポジトリの `server/`）では、画面右下の「見た目と音」から切り替えられます。
 
-対局のイベント（`phx:caissa:turn` など）には、Caissa の v0.2.0 より後の版が必要です。
+対局のイベント（`phx:caissa:turn` など）には、Caissa v0.3.0 以降が必要です。
 
 ## 1. コピーする
 
