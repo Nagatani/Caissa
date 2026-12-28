@@ -17,7 +17,7 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.375rem 0.75rem;
-    border: 1px solid var(--caissa-border);
+    border: var(--caissa-border-width) solid var(--caissa-border);
     border-radius: calc(var(--caissa-radius) * 0.67);
 
     &.turn {
@@ -43,7 +43,7 @@
 
   & .piece {
     inline-size: 1.25rem;
-    border-radius: 0.25rem;
+    border-radius: calc(var(--caissa-radius) * 0.33);
     font-size: 0.75rem;
   }
 }

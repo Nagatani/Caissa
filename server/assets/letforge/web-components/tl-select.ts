@@ -77,7 +77,7 @@ const styles = /* css */ `
 
 .tl-select[data-size='sm'] {
   min-height: var(--tl-control-sm);
-  padding: 0 0.5rem;
+  padding: 0 var(--tl-space-2);
   font-size: var(--tl-text-sm);
 }
 
@@ -132,7 +132,7 @@ const styles = /* css */ `
   max-width: calc(100vw - 1rem);
   max-height: 17rem;
   margin: 0;
-  padding: var(--tl-space-1);
+  padding: var(--tl-space-2);
   overflow-y: auto;
   border: var(--tl-border-width) solid var(--tl-border);
   border-radius: var(--tl-radius-md);

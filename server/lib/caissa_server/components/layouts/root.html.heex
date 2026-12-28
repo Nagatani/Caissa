@@ -27,25 +27,27 @@
   </head>
   <body>
     {@inner_content}
-    <button type="button" class="look-button" popovertarget="look">見た目と音</button>
-    <div id="look" class="look" popover role="dialog" aria-label="見た目と音">
-      <tl-select id="look-theme" label="テーマ">
-        <option value="">標準</option>
-        <option value="minimal">ミニマル</option>
-        <option value="soft">ソフト</option>
-        <option value="brutal">ブルータル</option>
-        <option value="formal">フォーマル</option>
-        <option value="classic">クラシック</option>
-        <option value="cyber">サイバー</option>
-        <option value="wa">和</option>
-        <option value="showa">昭和</option>
-      </tl-select>
-      <tl-segmented-control id="look-mode" label="明るさ" full-width>
-        <option value="system">自動</option>
-        <option value="light">明るい</option>
-        <option value="dark">暗い</option>
-      </tl-segmented-control>
-      <tl-switch id="look-sound">効果音</tl-switch>
+    <div class="caissa look-corner">
+      <button type="button" class="look-button" popovertarget="look">見た目と音</button>
+      <div id="look" class="look" popover role="dialog" aria-label="見た目と音">
+        <tl-select id="look-theme" label="テーマ">
+          <option value="">標準</option>
+          <option value="minimal">ミニマル</option>
+          <option value="soft">ソフト</option>
+          <option value="brutal">ブルータル</option>
+          <option value="formal">フォーマル</option>
+          <option value="classic">クラシック</option>
+          <option value="cyber">サイバー</option>
+          <option value="wa">和</option>
+          <option value="showa">昭和</option>
+        </tl-select>
+        <tl-segmented-control id="look-mode" label="明るさ" full-width>
+          <option value="system">自動</option>
+          <option value="light">明るい</option>
+          <option value="dark">暗い</option>
+        </tl-segmented-control>
+        <tl-switch id="look-sound">効果音</tl-switch>
+      </div>
     </div>
   </body>
 </html>

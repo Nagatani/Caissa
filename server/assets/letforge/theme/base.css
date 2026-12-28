@@ -42,11 +42,20 @@
   }
 
   :where(h4) {
+    font-size: calc(1.125rem * var(--tl-text-scale));
+  }
+
+  :where(h5) {
     font-size: var(--tl-text-lg);
   }
 
-  :where(h5, h6, small) {
+  :where(h6) {
     font-size: var(--tl-text-md);
+    letter-spacing: calc(var(--tl-heading-tracking) + 0.02em);
+  }
+
+  :where(small) {
+    font-size: var(--tl-text-sm);
   }
 
   :where(code, kbd, pre, samp) {

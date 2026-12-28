@@ -27,7 +27,7 @@
   & button {
     inline-size: 3.5rem;
     aspect-ratio: 1;
-    border: 1px solid var(--caissa-border-strong);
+    border: var(--caissa-border-width) solid var(--caissa-border-strong);
     border-radius: var(--caissa-radius);
     background: light-dark(#fff, #1d293d);
     font-size: 1.25rem;
@@ -69,7 +69,7 @@
     max-inline-size: 10rem;
     padding-block: 0.625rem;
     overflow: hidden;
-    border-block-start: 1px solid var(--caissa-border);
+    border-block-start: var(--caissa-border-width) solid var(--caissa-border);
     text-overflow: ellipsis;
     white-space: nowrap;
   }

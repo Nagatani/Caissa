@@ -63,13 +63,13 @@ const styles = /* css */ `
 }
 
 .tl-segmented-control__option:first-child {
-  border-start-start-radius: calc(var(--tl-radius-md) - var(--tl-border-width));
-  border-end-start-radius: calc(var(--tl-radius-md) - var(--tl-border-width));
+  border-start-start-radius: max(0px, calc(var(--tl-radius-md) - var(--tl-border-width)));
+  border-end-start-radius: max(0px, calc(var(--tl-radius-md) - var(--tl-border-width)));
 }
 
 .tl-segmented-control__option:last-child {
-  border-start-end-radius: calc(var(--tl-radius-md) - var(--tl-border-width));
-  border-end-end-radius: calc(var(--tl-radius-md) - var(--tl-border-width));
+  border-start-end-radius: max(0px, calc(var(--tl-radius-md) - var(--tl-border-width)));
+  border-end-end-radius: max(0px, calc(var(--tl-radius-md) - var(--tl-border-width)));
 }
 
 .tl-segmented-control__option:hover {
@@ -96,8 +96,12 @@ const styles = /* css */ `
 .tl-segmented-control[data-variant='soft'] {
   gap: 2px;
   padding: 2px;
-  border-color: transparent;
+  border: 0;
   background: var(--tl-surface-sunken);
+}
+
+.tl-segmented-control[data-variant='soft'] .tl-segmented-control__option:hover {
+  background: color-mix(in srgb, var(--tl-text) 7%, transparent);
 }
 
 .tl-segmented-control[data-variant='soft'] .tl-segmented-control__option {

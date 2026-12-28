@@ -56,12 +56,13 @@ Caissa の CSS は、`caissa_live` のパスの下（`/games/caissa-css/`）か�
 | 変数 | 内容 |
 | --- | --- |
 | `--caissa-bg` / `--caissa-surface` / `--caissa-sunken` | ページ、カード、くぼんだ部分の背景 |
-| `--caissa-border` / `--caissa-border-strong` | 枠線 |
+| `--caissa-border` / `--caissa-border-strong` / `--caissa-border-width` | 枠線の色、濃い枠線の色、枠線の太さ |
 | `--caissa-text` / `--caissa-muted` | 文字、控えめな文字 |
-| `--caissa-accent` / `--caissa-on-accent` / `--caissa-accent-text` | 強調の背景、その上の文字、強調の文字 |
+| `--caissa-accent` / `--caissa-accent-hover` / `--caissa-on-accent` / `--caissa-accent-text` | 強調の背景、ポインターを重ねたときの背景、その上の文字、強調の文字 |
+| `--caissa-focus` | キーボードで選んでいる部品の輪郭 |
 | `--caissa-success-text` / `--caissa-danger-text` | 成功、危険の文字 |
 | `--caissa-red` / `-blue` / `-green` / `-yellow` | 席の色 |
-| `--caissa-font` / `--caissa-radius` / `--caissa-shadow` | 書体、角丸、影 |
+| `--caissa-font` / `--caissa-radius` / `--caissa-radius-full` / `--caissa-shadow` | 書体、角丸、ラベルなど両端が丸い部品の角丸、影 |
 
 `light-dark(明るいとき, 暗いとき)` の1つの式で、両方の配色を指定できます。配色はブラウザの設定に従い、`<html data-theme="light">` か `"dark"` があればそちらを優先します。
 

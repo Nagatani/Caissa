@@ -36,7 +36,7 @@ const styles = /* css */ `
   column-gap: var(--tl-space-3);
   width: 100%;
   padding: var(--tl-space-3) var(--tl-space-4);
-  border: var(--tl-border-width) solid var(--tl-border);
+  border: var(--tl-border-width) solid var(--tl-border-strong);
   border-radius: var(--tl-radius-md);
   background: var(--tl-surface);
 }
@@ -91,10 +91,10 @@ const styles = /* css */ `
 }
 
 .tl-switch__thumb {
-  --_thumb: calc(var(--_height) - 0.5rem);
+  --_thumb: calc(var(--_height) - var(--tl-border-width) * 2 - 0.25rem);
 
   position: absolute;
-  left: 0.25rem;
+  left: calc(var(--tl-border-width) + 0.125rem);
   display: flex;
   align-items: center;
   justify-content: center;

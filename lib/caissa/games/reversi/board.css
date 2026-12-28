@@ -10,7 +10,7 @@
   align-items: center;
   gap: 1.5rem;
   padding: 0.625rem 1.25rem;
-  border: 1px solid var(--caissa-border);
+  border: var(--caissa-border-width) solid var(--caissa-border);
   border-radius: var(--caissa-radius);
   background: var(--caissa-sunken);
   font-size: 0.875rem;

@@ -58,8 +58,8 @@
 
 /* 倍率を変えた要素ごとに計算し直す */
 :where(:root, [data-text-size]) {
-  --tl-text-2xs: calc(0.6875rem * var(--tl-text-scale));
-  --tl-text-xs: calc(0.75rem * var(--tl-text-scale));
+  --tl-text-2xs: max(0.6875rem, calc(0.6875rem * var(--tl-text-scale)));
+  --tl-text-xs: max(0.75rem, calc(0.75rem * var(--tl-text-scale)));
   --tl-text-sm: calc(0.8125rem * var(--tl-text-scale));
   --tl-text-md: calc(0.875rem * var(--tl-text-scale));
   --tl-text-lg: calc(1rem * var(--tl-text-scale));
@@ -191,6 +191,7 @@
   --tl-info-text: #93c0ff;
 
   --tl-shadow-control: none;
+  --tl-shadow-control-active: none;
   --tl-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
   --tl-shadow-md: 0 6px 16px rgb(0 0 0 / 0.45);
   --tl-shadow-lg: 0 20px 48px rgb(0 0 0 / 0.6);

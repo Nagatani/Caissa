@@ -21,12 +21,16 @@
   --caissa-text: var(--tl-text);
   --caissa-muted: var(--tl-text-muted);
   --caissa-accent: var(--tl-accent);
+  --caissa-accent-hover: var(--tl-accent-hover);
   --caissa-on-accent: var(--tl-on-accent);
   --caissa-accent-text: var(--tl-accent-text);
   --caissa-success-text: var(--tl-success-text);
   --caissa-danger-text: var(--tl-danger-text);
+  --caissa-focus: var(--tl-focus);
   --caissa-font: var(--tl-font);
   --caissa-radius: var(--tl-radius-md);
+  --caissa-radius-full: var(--tl-radius-full);
+  --caissa-border-width: var(--tl-border-width);
   --caissa-shadow: var(--tl-shadow-sm);
 
   --tone: var(--tl-text-muted);
@@ -58,6 +62,22 @@
   }
 }
 
+/* And the other way around: without a theme, the settings look like Caissa */
+:root:not([data-look]) .look-corner {
+  --tl-surface: var(--caissa-surface);
+  --tl-surface-raised: var(--caissa-surface);
+  --tl-surface-sunken: var(--caissa-sunken);
+  --tl-border: var(--caissa-border);
+  --tl-text: var(--caissa-text);
+  --tl-text-muted: var(--caissa-muted);
+  --tl-accent: var(--caissa-accent);
+  --tl-accent-hover: var(--caissa-accent-hover);
+  --tl-on-accent: var(--caissa-on-accent);
+  --tl-accent-text: var(--caissa-accent-text);
+  --tl-focus: var(--caissa-focus);
+  --tl-font: var(--caissa-font);
+}
+
 /* The settings in the corner of every page */
 .look-button,
 .look {
@@ -79,8 +99,12 @@
   font-weight: 600;
   cursor: pointer;
 
+  &:hover {
+    background: var(--tl-surface-sunken);
+  }
+
   &:focus-visible {
-    outline: 2px solid var(--tl-focus);
+    outline: var(--tl-focus-width) solid var(--tl-focus);
     outline-offset: 2px;
   }
 }
