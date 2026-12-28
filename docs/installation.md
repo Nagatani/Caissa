@@ -9,7 +9,7 @@ Caissa は、Phoenix のアプリに組み込むライブラリです。初め�
 
 ## `mix caissa.install` が行うこと
 
-`mix.exs` に `{:caissa, github: "Nagatani/Caissa", tag: "v0.3.0"}` を足して `mix deps.get` を実行したあと、`mix caissa.install` を実行します。ロビーの場所は `--path /play` のように変えられます（既定は `/games`）。
+`mix.exs` に `{:caissa, github: "Nagatani/Caissa", tag: "v0.4.0"}` を足して `mix deps.get` を実行したあと、`mix caissa.install` を実行します。ロビーの場所は `--path /play` のように変えられます（既定は `/games`）。
 
 `tag:` は使う版です。[リリースの一覧](https://github.com/Nagatani/Caissa/releases) から選びます。公開前の最新の変更を試すときは、代わりに `branch: "main"` と書きます。
 
@@ -121,7 +121,7 @@ caissa_socket "/socket"
 
 ### 再起動しても対局を続ける
 
-`rooms_dir` にフォルダを指定すると、部屋が変わるたびに保存し、次に起動したときに元へ戻します。ゲーム側のコードは要りません。
+`rooms_dir` にフォルダを指定すると、部屋が変わるたびに保存し、次に起動したときに元へ戻します。ゲーム側のコードは要りません（v0.4.0 以降）。
 
 ```elixir
 # config/runtime.exs
