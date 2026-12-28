@@ -1,6 +1,8 @@
 defmodule Caissa.Room.Registry do
   @moduledoc """
   Unique Registry mapping `room_id` strings to `Caissa.Room.Server` PIDs.
+
+  Every room also keeps its latest snapshot here, so listing rooms does not wait for them.
   """
 
   @registry __MODULE__
@@ -32,10 +34,23 @@ defmodule Caissa.Room.Registry do
   end
 
   @doc """
-  Returns a list of all currently registered `{room_id, pid}` tuples.
+  Stores the latest snapshot of the calling room process.
   """
-  @spec list_rooms() :: [{String.t(), pid()}]
-  def list_rooms do
-    Registry.select(@registry, [{{:"$1", :"$2", :_}, [], [{{:"$1", :"$2"}}]}])
+  @spec put_snapshot(map()) :: :ok
+  def put_snapshot(%{room_id: room_id} = snapshot) do
+    {_new, _old} = Registry.update_value(@registry, room_id, fn _old -> snapshot end)
+    :ok
+  end
+
+  @doc """
+  Returns the latest snapshots of all running rooms.
+  """
+  @spec list_snapshots() :: [map()]
+  def list_snapshots do
+    # A room is registered shortly before it has a snapshot, and shortly after it has ended
+    for {pid, snapshot} <-
+          Registry.select(@registry, [{{:_, :"$1", :"$2"}, [], [{{:"$1", :"$2"}}]}]),
+        snapshot != nil and Process.alive?(pid),
+        do: snapshot
   end
 end

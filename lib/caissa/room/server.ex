@@ -220,6 +220,7 @@ defmodule Caissa.Room.Server do
 
     {status, data, actions} = start_if_full(:waiting, data)
     save(status, data)
+    RoomRegistry.put_snapshot(to_snapshot(status, data))
     broadcast_lobby(status, data)
     {:ok, status, data, [idle_timer(data) | actions]}
   end
@@ -790,6 +791,7 @@ defmodule Caissa.Room.Server do
   defp publish(status, data) do
     save(status, data)
     snapshot = to_snapshot(status, data)
+    RoomRegistry.put_snapshot(snapshot)
     broadcast_room(data, {:room_updated, snapshot})
     snapshot
   end
