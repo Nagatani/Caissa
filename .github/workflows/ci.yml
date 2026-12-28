@@ -74,6 +74,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Mix cannot fetch from a shallow repository
+          fetch-depth: 0
 
       - uses: erlef/setup-beam@v1
         with:
@@ -84,7 +87,7 @@ jobs:
         run: |
           mix local.hex --force && mix local.rebar --force
           mix archive.install hex phx_new --force
-          # Mix cannot fetch from a repository without a branch
+          # Nor from one without a branch
           git checkout -B ci
           cd "$RUNNER_TEMP"
           mix phx.new arcade --no-ecto --no-mailer --no-install
