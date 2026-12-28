@@ -12,7 +12,7 @@ defmodule Mix.Tasks.Caissa.Gen.Game do
     * `lib/my_games/treasure_hunt/board.ex` - the board shown in the browser
     * `test/my_games/treasure_hunt_test.exs` - a test playing random matches
 
-  and adds `MyGames.TreasureHunt` to `config/games.exs`. The example is turn-based with a
+  and adds `MyGames.TreasureHunt` to the games in `config/config.exs`. The example is turn-based with a
   time limit, bots and rankings, so replace its rules with your own. See `docs/tutorial.md`.
 
   ## Options
@@ -63,8 +63,11 @@ defmodule Mix.Tasks.Caissa.Gen.Game do
     """)
   end
 
-  @games_file "config/games.exs"
+  @games_file "config/config.exs"
   @marker "\n  # mix caissa.gen.game adds new games here"
+
+  @doc false
+  def marker, do: @marker
 
   defp register(module) do
     config = if File.exists?(@games_file), do: File.read!(@games_file), else: ""
@@ -79,7 +82,12 @@ defmodule Mix.Tasks.Caissa.Gen.Game do
         Mix.shell().info([:green, "* updating ", :reset, @games_file])
 
       true ->
-        Mix.shell().info("Add #{module} to the list in #{@games_file} to make it available.")
+        Mix.shell().info("""
+
+        Add your game to #{@games_file}, before import_config, to make it available:
+
+            config :caissa, :games, [#{module}]
+        """)
     end
   end
 

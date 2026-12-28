@@ -7,14 +7,15 @@ defmodule CaissaWeb.OriginPolicy do
 
   Configured via `:caissa, :allowed_origins`:
 
-    * `[]` (default in prod/test) - **Same-origin only** (matches `CaissaWeb.Endpoint`).
+    * `[]` (default) - **Same-origin only** (matches the `url` of your endpoint).
     * `["https://play.example.com", "https://*.example.com"]` - Same-origin plus
       explicitly whitelisted origins or wildcard subdomains.
     * `:any` - Allow any origin (intended for local `dev` convenience only).
 
-  In `config/runtime.exs`, `CAISSA_ALLOWED_ORIGINS` (comma-separated) can be set
-  at deploy time without recompiling.
+  It is read at runtime, so it can be set in `config/runtime.exs`.
   """
+
+  import Phoenix.Controller, only: [endpoint_module: 1]
 
   @doc """
   Returns the currently configured `:allowed_origins` policy.
@@ -28,13 +29,11 @@ defmodule CaissaWeb.OriginPolicy do
   @doc """
   Phoenix Socket `check_origin` MFA callback.
 
-  Wired in `CaissaWeb.Endpoint` as:
-
-      websocket: [check_origin: {CaissaWeb.OriginPolicy, :check_socket_origin?, []}]
+  Wired by `CaissaWeb.Endpoint.caissa_socket/1`.
   """
-  @spec check_socket_origin?(URI.t()) :: boolean()
-  def check_socket_origin?(%URI{} = origin_uri) do
-    allowed_uri?(origin_uri, [endpoint_uri()])
+  @spec check_socket_origin?(URI.t(), module()) :: boolean()
+  def check_socket_origin?(%URI{} = origin_uri, endpoint) do
+    allowed_uri?(origin_uri, [endpoint.struct_url()])
   end
 
   @doc """
@@ -49,7 +48,7 @@ defmodule CaissaWeb.OriginPolicy do
       _ ->
         case parse_origin(origin) do
           {:ok, origin_uri} ->
-            allowed_uri?(origin_uri, [conn_uri(conn), endpoint_uri()])
+            allowed_uri?(origin_uri, [conn_uri(conn), endpoint_module(conn).struct_url()])
 
           :error ->
             false
@@ -77,10 +76,6 @@ defmodule CaissaWeb.OriginPolicy do
   end
 
   # Private helpers
-
-  defp endpoint_uri do
-    CaissaWeb.Endpoint.struct_url()
-  end
 
   defp conn_uri(%Plug.Conn{} = conn) do
     %URI{

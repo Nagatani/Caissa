@@ -187,7 +187,7 @@ channel.join().receive("ok", ({ player_id, role_mode, room }) => {
 ローカルで単一ファイル版を試す場合：
 1. Caissa サーバーを起動します：
    ```bash
-   mix phx.server
+   (cd server && mix phx.server)
    ```
 2. ブラウザで [`examples/vanilla_client.html`](../examples/vanilla_client.html) を直接開きます（2タブで開いて対戦することも、1タブを `http://localhost:4000` の LiveView 画面にしてクロス対戦することもできます）。
 
@@ -205,6 +205,8 @@ channel.join().receive("ok", ({ player_id, role_mode, room }) => {
 ---
 
 ## 5. セキュリティ設定（同一オリジン & ホワイトリスト制御）
+
+以下の環境変数は、このリポジトリの `server/` のものです。自分のアプリに組み込んだ場合は、[組み込みの詳細](installation.md) にある `caissa_api` と `caissa_socket` を足し、同じ内容を `config :caissa` で設定します。
 
 HTTP JSON API（`CaissaWeb.Plugs.CORS`）と WebSocket（`CaissaWeb.UserSocket`）は、共通モジュール [`CaissaWeb.OriginPolicy`](../lib/caissa_web/origin_policy.ex) によって一元的にオリジン検証を行います。
 

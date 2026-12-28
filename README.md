@@ -1,9 +1,31 @@
 # Caissa（カイッサ）
 
-Elixir / Phoenix で構築された、汎用的なターン制ボードゲーム基盤フレームワークです。  
-Erlang VM (BEAM) の強みである **「1対戦ルーム = 1プロセス」**・**耐障害性**・**PubSub によるリアルタイム同期** を活かし、データベース不要・インメモリで高速に動作します。
+Phoenix のアプリに、オンライン対戦のボードゲームを追加するライブラリです。あなたが書くのは、ゲームの**ルール**と**盤面**だけです。
 
-ゲームルールは `Caissa.Game.Behaviour` として完全に分離されており、**Phoenix LiveView のフルスタック対戦アプリ**としても、**外部フロントエンド（HTML/JS・React・Vue・モバイルアプリ等）向けのヘッドレス対戦バックエンド（REST API + WebSocket）**としても利用できます。
+部屋の作成と招待、リアルタイムの同期、制限時間、切断と再接続、観戦、ボット、順位、再戦は Caissa が受け持ちます。手番制と同時手番の両方に対応し、データベースは要りません。1つの部屋が Erlang VM の1プロセスとして動くため、ある部屋の問題はほかの部屋に影響しません。
+
+**動いている例**: https://caissa.fly.dev
+
+## 使い方
+
+Elixir 1.17 以上と、Phoenix 1.8 のアプリが必要です。
+
+```bash
+mix phx.new arcade --no-ecto --no-mailer
+cd arcade
+```
+
+`mix.exs` の `deps` の一覧に `{:caissa, github: "Nagatani/Caissa"},` を足し、組み込みます。
+
+```bash
+mix deps.get
+mix caissa.install
+mix caissa.gen.game treasure_hunt --players 2..4
+mix assets.build
+mix phx.server
+```
+
+http://localhost:4000/games を開くと、同梱の6つのゲームと、作ったばかりのゲームを遊べます。続きは [はじめてのゲーム作り（30分）](docs/tutorial.md) へ進んでください。
 
 ---
 
@@ -22,7 +44,7 @@ Erlang VM (BEAM) の強みである **「1対戦ルーム = 1プロセス」**�
 
 ## 外部フロントエンド実装サンプル
 
-Caissa をバックエンド API / WebSocket サーバーとして利用する、HTML/JS のみの外部フロントエンドサンプルを用意しています。
+Caissa は JSON の API と WebSocket も備えています。これをバックエンドとして使う、HTML/JS のみの外部フロントエンドサンプルを用意しています。
 
 - **別リポジトリ（HTML/JS フロントエンド実装例）**: [Nagatani/Caissa-front-sample](https://github.com/Nagatani/Caissa-front-sample)
   - ライブデモ（GitHub Pages）: https://nagatani.github.io/Caissa-front-sample/
@@ -32,62 +54,28 @@ Caissa をバックエンド API / WebSocket サーバーとして利用する�
 
 ---
 
-## ゲーム基盤としての 2 つの使い方
+## Caissa 自体を開発する
 
-1. **フルスタック（Phoenix LiveView）で使う**
-   - `mix caissa.gen.game` で作った雛形の、ルールと盤面の2ファイルを書き換えるだけで、リアルタイム対戦・観戦・再戦まで揃った Web アプリを構築できます。
-2. **ヘッドレス対戦バックエンド（REST JSON API + Phoenix Channels）として使う**
-   - ゲームモジュールに `serialize_state/1` と `parse_action/1` を実装すると、`GET /api/games`・`POST /api/rooms`・WebSocket（`"lobby"` / `"room:<id>"`）経由で任意のフロントエンドから対戦できます。
-   - 本番環境では同一オリジン・ホワイトリスト制御（`CAISSA_ALLOWED_ORIGINS`）、同時ルーム数上限（`CAISSA_MAX_ROOMS`）、IP レート制限、署名付き再接続トークン（`reconnect_token`）、任意 API キー認証（`CAISSA_API_KEY`）を標準装備しています。
-
----
-
-## クイックスタート
-
-### 動作環境
-- Elixir 1.17 以上（Elixir 1.18 / Erlang/OTP 27〜28 で動作確認済み）
-- Phoenix 1.8 / Phoenix LiveView 1.2（`--no-ecto` 構成・DB 不要）
-
-### 1. セットアップとサーバー起動
+| 場所 | 内容 |
+| --- | --- |
+| `lib/`、`assets/js/caissa.js` | ライブラリ |
+| `server/` | ライブラリを使うアプリ。https://caissa.fly.dev で動いているもの |
 
 ```bash
-# 依存パッケージとアセット（Tailwind CSS / esbuild）のセットアップ
-mix setup
-
-# Phoenix サーバーの起動
-mix phx.server
-```
-
-ブラウザで [`http://localhost:4000`](http://localhost:4000) を開くと対戦ロビーが表示されます。
-
-### 2. リアルタイム対戦の試しかた
-
-1. ロビー画面でプレイヤー名（空欄ならランダム生成）とゲーム種別を選び、**「ルームを作成して入室」** をクリックします。
-2. 対戦ルーム画面の **「招待URLをコピー」** を押し、別タブまたは別ブラウザで同じ URL（`/rooms/:id`）を開きます。
-3. 満員になると自動で対局が始まり、全員の画面がリアルタイムに同期されます。人数に幅があるゲームでは、最小人数が揃えばホスト（最初に入室した人）が開始できます。
-   - 人数が足りないときは、ホストが **「ボットを追加」** で席を埋められます。1人でも試せます（ボットは置ける手からランダムに選びます）。
-4. 決着後は **「もう一度対戦する（リセット）」** で再戦できます。対局中に開くと自動的に **観戦モード** になります。
-
-### 3. テストと事前チェック
-
-```bash
-# 全テスト実行
-mix test
-
-# コンパイル警告チェック・フォーマット・全テストを一括実行（PR 前の推奨コマンド）
-mix precommit
+mix setup                       # 両方の準備
+(cd server && mix phx.server)   # http://localhost:4000
+mix precommit                   # 両方の書式・警告・テストを確認
 ```
 
 ---
 
 ## ドキュメント（目的別ガイド）
 
-ゲーム基盤として Caissa を導入・拡張・運用するためのドキュメントです。目的にあわせて参照してください。
-
 | やりたいこと | ドキュメント | 内容 |
 | --- | --- | --- |
 | **全体の仕組みを理解する** | [アーキテクチャ設計 (`docs/architecture.md`)](docs/architecture.md) | スーパービジョンツリー、OTP モジュール責務、ルームライフサイクル、無操作タイムアウト解放、PubSub 同期設計 |
-| **はじめてゲームを作る** | [はじめてのゲーム作り（30分） (`docs/tutorial.md`)](docs/tutorial.md) | 雛形の作成から、ルール、盤面、テスト、公開まで |
+| **はじめてゲームを作る** | [はじめてのゲーム作り（30分） (`docs/tutorial.md`)](docs/tutorial.md) | 準備から、ルール、盤面、テスト、公開まで |
+| **既存のアプリに組み込む・設定を変える** | [組み込みの詳細 (`docs/installation.md`)](docs/installation.md) | `mix caissa.install` の変更点、手作業の手順、ログインや見た目のオプション、設定の一覧 |
 | **ゲーム作りの機能を調べる** | [ゲーム作りのガイド (`docs/adding_a_game.md`)](docs/adding_a_game.md) | ルールと盤面のコールバック、制限時間・同時手番・非公開情報・ボット、CI の注意点 |
 | **別フロントエンド（HTML/JS 等）から使う** | [外部フロントエンド連携ガイド (`docs/external_frontend.md`)](docs/external_frontend.md) | REST JSON API・Phoenix Channels プロトコル仕様、JSON スキーマ、`Caissa-front-sample` 連携、オリジン/API キー制御 |
 | **クラウド（Fly.io）へ公開する** | [Fly.io デプロイガイド (`docs/deploy_flyio.md`)](docs/deploy_flyio.md) | DB 不要・1コンテナ構成での公開手順、`/health` チェック、無料枠向け `fly.toml`・環境変数設定 |

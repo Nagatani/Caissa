@@ -11,7 +11,7 @@
 | `lib/my_games/<名前>/game.ex` | ルール（`Caissa.Game.Behaviour`） |
 | `lib/my_games/<名前>/board.ex` | ブラウザの盤面（`CaissaWeb.GameBoard`）。外部クライアント専用なら不要 |
 | `test/my_games/<名前>_test.exs` | 自動テスト |
-| `config/games.exs` | ゲームの一覧。ここにモジュール名を1行書く |
+| `config/config.exs` | ゲームの一覧（`config :caissa, :games`）。ここにモジュール名を1行書く |
 
 次のコマンドが、すべてを作成・登録します。作った直後から遊べます。
 
@@ -19,7 +19,7 @@
 mix caissa.gen.game treasure_hunt --players 2..4
 ```
 
-同梱のゲームは `lib/caissa/games/` に同じ構成で入っています。
+同梱のゲームは [`lib/caissa/games/`](../lib/caissa/games) に同じ構成で入っています。
 
 ---
 
@@ -145,7 +145,7 @@ mix precommit
 ```
 
 ### 3. 一覧の間違いは起動時に分かる
-`config/games.exs` のモジュール名の間違い、必須の関数の不足、ID の重複があると、サーバーは起動せず、原因を表示します。変更を反映するには再起動が必要です。
+`config/config.exs` のモジュール名の間違い、必須の関数の不足、ID の重複があると、サーバーは起動せず、原因を表示します。変更を反映するには再起動が必要です。
 
 ---
 
@@ -153,7 +153,7 @@ mix precommit
 
 - [ ] 必須の4つのコールバックと、`metadata/0`・`parse_action/1`・`serialize_state/1` を書いた
 - [ ] 秘密の情報を `view_state/2` で隠した
-- [ ] `config/games.exs` に追加した
+- [ ] `config/config.exs` に追加した
 - [ ] `Caissa.GameConformance.check/1` と、自分のルールのテストを書いた
 - [ ] スマートフォンの幅と、ダークモードで盤面を確認した
 - [ ] `mix precommit` が成功した

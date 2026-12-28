@@ -9,7 +9,7 @@ defmodule Caissa.Games.ConformanceTest do
     %{"type" => "place", "position" => Enum.random(state.valid_moves)}
   end
 
-  test "every game in config/games.exs with bots" do
+  test "every game in the game list with bots" do
     for game <- Games.list_games(), Games.supports_bots?(game), do: check(game, nil, matches: 2)
   end
 

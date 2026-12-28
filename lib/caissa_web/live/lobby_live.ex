@@ -3,7 +3,7 @@ defmodule CaissaWeb.LobbyLive do
 
   alias Caissa.Games
   alias Caissa.Room.Manager
-  alias CaissaWeb.ClientIP
+  alias CaissaWeb.Mount
   alias CaissaWeb.RoomCreation
   alias CaissaWeb.Seat
 
@@ -26,7 +26,6 @@ defmodule CaissaWeb.LobbyLive do
     {:ok,
      socket
      |> assign(:page_title, "ロビー")
-     |> assign(:client_ip, ClientIP.get(get_connect_info(socket, :x_headers)))
      |> assign(:form, form)
      |> assign(:player_name, "")
      |> assign(:game_options, game_options())
@@ -64,7 +63,10 @@ defmodule CaissaWeb.LobbyLive do
 
     case RoomCreation.create(socket.assigns.client_ip, game_id) do
       {:ok, room_id} ->
-        {:noreply, push_navigate(socket, to: ~p"/rooms/#{room_id}?#{%{name: player_name}}")}
+        {:noreply,
+         push_navigate(socket,
+           to: Mount.room_path(socket.assigns.caissa, room_id, %{name: player_name})
+         )}
 
       {:error, :max_rooms_reached} ->
         {:noreply,
@@ -90,7 +92,11 @@ defmodule CaissaWeb.LobbyLive do
   @impl true
   def handle_event("join_room", %{"room-id" => room_id}, socket) do
     player_name = Seat.resolve_name(socket.assigns.player_name)
-    {:noreply, push_navigate(socket, to: ~p"/rooms/#{room_id}?#{%{name: player_name}}")}
+
+    {:noreply,
+     push_navigate(socket,
+       to: Mount.room_path(socket.assigns.caissa, room_id, %{name: player_name})
+     )}
   end
 
   # Apply the change from the message itself; asking every room again on each update would
@@ -131,7 +137,7 @@ defmodule CaissaWeb.LobbyLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} caissa={@caissa}>
       <div class="space-y-8">
         <%!-- Hero Header --%>
         <section class="relative overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-6 sm:p-8 shadow-sm">

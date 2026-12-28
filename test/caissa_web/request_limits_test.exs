@@ -33,6 +33,7 @@ defmodule CaissaWeb.RequestLimitsTest do
       %{conn | req_headers: conn.req_headers ++ [{name, value}]}
     end)
     |> ClientIP.put()
+    |> Map.fetch!(:req_headers)
     |> ClientIP.get()
   end
 

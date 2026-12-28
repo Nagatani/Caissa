@@ -1,4 +1,4 @@
-defmodule CaissaWeb.Api.GameController do
+defmodule CaissaWeb.API.GameController do
   use CaissaWeb, :controller
 
   alias Caissa.Games

@@ -10,22 +10,30 @@ Elixir が初めての場合は、先に [公式の入門（英語）](https://h
 
 ## 1. 準備する
 
-Elixir 1.17 以上をインストールし、GitHub でこのリポジトリを Fork してから、手元に取得します。
+[Elixir](https://elixir-lang.org/install.html) 1.17 以上をインストールし、Phoenix のアプリを作ります。Caissa は、そのアプリに組み込むライブラリです。
 
 ```bash
-git clone https://github.com/<あなたのアカウント>/Caissa.git
-cd Caissa
-mix setup
+mix archive.install hex phx_new
+mix phx.new arcade --no-ecto --no-mailer
+cd arcade
+```
+
+`mix.exs` の `deps` の一覧に `{:caissa, github: "Nagatani/Caissa"},` の1行を足します。取り込んで、アプリに組み込みます。
+
+```bash
+mix deps.get
+mix caissa.install
 ```
 
 ## 2. 雛形を作って、遊んでみる
 
 ```bash
 mix caissa.gen.game treasure_hunt --players 2..4
+mix assets.build
 mix phx.server
 ```
 
-<http://localhost:4000> を開き、ゲーム種別から **Treasure Hunt** を選んで部屋を作ります。「ボットを追加」を押せば1人でも試せます。この時点では、1〜3点を順番に足していくだけのゲームです。
+<http://localhost:4000/games> を開き、ゲーム種別から **Treasure Hunt** を選んで部屋を作ります。「ボットを追加」を押せば1人でも試せます。この時点では、1〜3点を順番に足していくだけのゲームです。
 
 作られたファイルは次のとおりです。
 
@@ -34,9 +42,9 @@ mix phx.server
 | `lib/my_games/treasure_hunt/game.ex` | ルール |
 | `lib/my_games/treasure_hunt/board.ex` | 盤面 |
 | `test/my_games/treasure_hunt_test.exs` | 自動テスト |
-| `config/games.exs` | ゲームの一覧（1行追加される） |
+| `config/config.exs` | ゲームの一覧（1行追加される） |
 
-サーバーを動かしたままファイルを保存すると、画面に反映されます。`config/games.exs` を変えたときだけ、サーバーの再起動が必要です。
+サーバーを動かしたままファイルを保存すると、画面に反映されます。`config/config.exs` を変えたときだけ、サーバーの再起動が必要です。
 
 ## 3. ルールを書く
 
@@ -314,7 +322,7 @@ end
 
 ## 6. 友達と遊ぶ
 
-[Fly.io へのデプロイ手順](deploy_flyio.md) に沿って公開し、部屋の「招待URLをコピー」で友達を呼びます。
+[公開の手順](deploy_flyio.md) に沿って公開し、部屋の「招待URLをコピー」で友達を呼びます。
 
 ## 作りたいゲームに合わせて
 
@@ -326,7 +334,8 @@ end
 | チームで戦う | 順位で、同じチームの人を1つのグループにする: `[["a", "c"], ["b", "d"]]` | [ガイド](adding_a_game.md) |
 | ボットを強くする | `bot_actions/2` で、良い手だけを返す | [ガイド](adding_a_game.md) |
 | 切断したら棄権にする | `disconnect_policy/0` で `:forfeit` を返す | [ガイド](adding_a_game.md) |
-| 同梱のゲームを外す | `config/games.exs` から行を消す。そのゲームを使う同梱のテストは失敗するようになるので、あわせて消す | |
+| 同梱のゲームを外す | `config/config.exs` の一覧から行を消す | |
+| 見出しや URL を変える、ログインを必須にする | `caissa_live` のオプションを使う | [組み込みの詳細](installation.md) |
 
 すべての機能は [ゲーム作りのガイド](adding_a_game.md) にまとめています。
 
@@ -334,21 +343,17 @@ end
 
 | 症状 | 確認すること |
 | --- | --- |
-| ロビーに出てこない | `config/games.exs` に追加したか。サーバーを再起動したか |
-| サーバーが起動しない | エラーに出ているモジュール名と関数名。`config/games.exs` の名前の間違いや、必須の関数の不足が分かる |
+| ロビーに出てこない | `config/config.exs` に追加したか。サーバーを再起動したか |
+| サーバーが起動しない | エラーに出ているモジュール名と関数名。`config/config.exs` の名前の間違いや、必須の関数の不足が分かる |
 | 「ゲームの処理中に問題が起きました」と出る | サーバーのログ。例外の場所が出ている。対局は直前の状態のまま続けられる |
 | ボタンを押しても「操作を完了できませんでした」と出る | `act/1` の内容と `parse_action/1` の形が合っているか。`error_messages/0` に理由を足すと、文言を変えられる |
 | 「ボットを追加」が出ない | `bot_actions/2` を書いたか |
 | 盤面が表示されない | モジュール名が `ゲーム名.Board` になっているか |
+| 盤面の色や配置が付かない | `mix caissa.install` を実行したか。`assets/css/app.css` に `lib/my_games` の行があるか |
 
-## Caissa の更新を取り込む
-
-自分のゲームは `lib/my_games/` と `test/my_games/` に分かれているため、本体の更新とぶつかるのは、ほぼ `config/games.exs` だけです。
+## Caissa を更新する
 
 ```bash
-git remote add upstream https://github.com/Nagatani/Caissa.git   # 最初の1回だけ
-git fetch upstream
-git merge upstream/main
-mix setup
+mix deps.update caissa
 mix precommit
 ```

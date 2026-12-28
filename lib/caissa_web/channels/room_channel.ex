@@ -11,7 +11,7 @@ defmodule CaissaWeb.RoomChannel do
 
   @impl true
   def join("room:" <> room_id, params, socket) do
-    player = Seat.player(room_id, params["reconnect_token"], params["name"])
+    player = Seat.player(socket, room_id, params["reconnect_token"], params["name"])
 
     # Subscribe before reading the state so no update is missed in between
     Manager.subscribe_room(room_id)
@@ -20,7 +20,7 @@ defmodule CaissaWeb.RoomChannel do
       {:ok, snapshot} ->
         reply = %{
           player_id: player.id,
-          reconnect_token: Seat.sign(room_id, player.id),
+          reconnect_token: Seat.sign(socket, room_id, player.id),
           role_mode: "player",
           room: RoomSerializer.serialize_room(snapshot, player.id)
         }

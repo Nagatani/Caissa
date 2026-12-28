@@ -1,34 +1,6 @@
 defmodule CaissaWeb do
-  @moduledoc """
-  The entrypoint for defining your web interface, such
-  as controllers, components, channels, and so on.
-
-  This can be used in your application as:
-
-      use CaissaWeb, :controller
-      use CaissaWeb, :html
-
-  The definitions below will be executed for every controller,
-  component, etc, so keep them short and clean, focused
-  on imports, uses and aliases.
-
-  Do NOT define functions inside the quoted expressions
-  below. Instead, define additional modules and import
-  those modules here.
-  """
-
-  def static_paths, do: ~w(assets fonts images favicon.ico robots.txt)
-
-  def router do
-    quote do
-      use Phoenix.Router, helpers: false
-
-      # Import common connection and controller functions to use in pipelines
-      import Plug.Conn
-      import Phoenix.Controller
-      import Phoenix.LiveView.Router
-    end
-  end
+  @moduledoc false
+  # Shared imports of the web modules in Caissa. Apps using Caissa want CaissaWeb.Router
 
   def channel do
     quote do
@@ -43,8 +15,6 @@ defmodule CaissaWeb do
       use Gettext, backend: CaissaWeb.Gettext
 
       import Plug.Conn
-
-      unquote(verified_routes())
     end
   end
 
@@ -90,18 +60,6 @@ defmodule CaissaWeb do
       # Common modules used in templates
       alias Phoenix.LiveView.JS
       alias CaissaWeb.Layouts
-
-      # Routes generation with the ~p sigil
-      unquote(verified_routes())
-    end
-  end
-
-  def verified_routes do
-    quote do
-      use Phoenix.VerifiedRoutes,
-        endpoint: CaissaWeb.Endpoint,
-        router: CaissaWeb.Router,
-        statics: CaissaWeb.static_paths()
     end
   end
 

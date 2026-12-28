@@ -20,9 +20,11 @@ defmodule CaissaWeb.ConnCase do
   using do
     quote do
       # The default endpoint for testing
-      @endpoint CaissaWeb.Endpoint
+      @endpoint CaissaWeb.TestEndpoint
 
-      use CaissaWeb, :verified_routes
+      use Phoenix.VerifiedRoutes,
+        endpoint: CaissaWeb.TestEndpoint,
+        router: CaissaWeb.TestRouter
 
       # Import conveniences for testing with connections
       import Plug.Conn

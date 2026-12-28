@@ -56,23 +56,25 @@ defmodule Mix.Tasks.Caissa.Gen.GameTest do
     refute has_element?(second, "#add-3[disabled]")
   end
 
-  test "registers the game once in config/games.exs", %{tmp_dir: tmp_dir} do
-    games = File.read!("config/games.exs")
+  test "registers the game once in config/config.exs", %{tmp_dir: tmp_dir} do
+    config = File.read!("server/config/config.exs")
+    assert config =~ Game.marker()
 
     File.cd!(tmp_dir, fn ->
       File.mkdir_p!("config")
-      File.write!("config/games.exs", games)
+      [start] = Regex.run(~r/import Config\n/, config)
+      [games] = Regex.run(~r/^config :caissa, :games, \[.*?^\]/ms, config)
+      File.write!("config/config.exs", start <> games)
       Game.run(["first_game"])
       Game.run(["second_game"])
 
-      [caissa: [games: list]] = Config.Reader.read!("config/games.exs")
-      assert Enum.take(list, -2) == [MyGames.FirstGame, MyGames.SecondGame]
-      assert hd(list) == hd(Caissa.Games.list_games())
+      [caissa: [games: list]] = Config.Reader.read!("config/config.exs")
+      assert list == Caissa.Games.bundled() ++ [MyGames.FirstGame, MyGames.SecondGame]
 
       File.rm_rf!("lib")
       File.rm_rf!("test")
       Game.run(["second_game"])
-      assert [caissa: [games: ^list]] = Config.Reader.read!("config/games.exs")
+      assert [caissa: [games: ^list]] = Config.Reader.read!("config/config.exs")
     end)
   end
 

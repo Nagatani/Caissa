@@ -1,4 +1,4 @@
-defmodule CaissaWeb.Api.RoomController do
+defmodule CaissaWeb.API.RoomController do
   use CaissaWeb, :controller
 
   alias Caissa.Games
@@ -31,7 +31,7 @@ defmodule CaissaWeb.Api.RoomController do
     default_game_id = Games.metadata(Games.default_game()).id
     game_id = Map.get(params, "game_id", default_game_id)
 
-    with {:ok, room_id} <- RoomCreation.create(ClientIP.get(conn), game_id),
+    with {:ok, room_id} <- RoomCreation.create(ClientIP.resolve(conn), game_id),
          {:ok, snapshot} <- Manager.get_room_state(room_id) do
       conn
       |> put_status(:created)

@@ -3,13 +3,13 @@ defmodule CaissaWeb.ClientIP do
   Resolves the client IP once per request, for every entry point.
 
   Sockets are dispatched before the endpoint's plugs and can only read `x-` headers,
-  so `CaissaWeb.Endpoint` stores the result in an internal request header. Any value
-  a client sends under that name is discarded.
+  so `CaissaWeb.Endpoint.caissa_socket/1` stores the result in an internal request
+  header. Any value a client sends under that name is discarded.
 
-  Proxy headers are ignored unless `:caissa, :client_ip_header` names the one your
-  proxy sets (`CAISSA_CLIENT_IP_HEADER`; detected automatically on Fly.io). For
-  comma-separated headers such as `x-forwarded-for`, only the last entry is used,
-  because earlier entries can be supplied by the client.
+  Proxy headers are ignored unless `:caissa, :client_ip_header` names the one your proxy
+  sets. On Fly.io this is automatic. For comma-separated headers such as
+  `x-forwarded-for`, only the last entry is used, because earlier entries can be
+  supplied by the client.
   """
 
   import Plug.Conn
@@ -20,17 +20,17 @@ defmodule CaissaWeb.ClientIP do
   @doc "Resolves the client IP and stores it on the connection."
   @spec put(Plug.Conn.t()) :: Plug.Conn.t()
   def put(conn) do
-    ip = from_trusted_header(conn) || conn.remote_ip
-
     conn
     |> delete_req_header(@header)
-    |> put_req_header(@header, to_key(ip))
+    |> put_req_header(@header, resolve(conn))
   end
 
-  @doc "Returns the resolved client key from a conn or a list of `x-` headers."
-  @spec get(Plug.Conn.t() | [{String.t(), String.t()}] | nil) :: String.t()
-  def get(%Plug.Conn{req_headers: headers}), do: get(headers)
+  @doc "Returns the client key of a request."
+  @spec resolve(Plug.Conn.t()) :: String.t()
+  def resolve(conn), do: to_key(from_trusted_header(conn) || conn.remote_ip)
 
+  @doc "Returns the client key stored by `put/1` from the `x-` headers of a socket."
+  @spec get([{String.t(), String.t()}] | nil) :: String.t()
   def get(headers) when is_list(headers) do
     case List.keyfind(headers, @header, 0) do
       {_, key} -> key
@@ -41,7 +41,7 @@ defmodule CaissaWeb.ClientIP do
   def get(nil), do: @unknown
 
   defp from_trusted_header(conn) do
-    with name when is_binary(name) <- Application.get_env(:caissa, :client_ip_header),
+    with name when is_binary(name) <- trusted_header(),
          [_ | _] = values <- get_req_header(conn, name),
          last = values |> List.last() |> String.split(",") |> List.last() |> String.trim(),
          {:ok, ip} <- :inet.parse_strict_address(String.to_charlist(last)) do
@@ -49,6 +49,12 @@ defmodule CaissaWeb.ClientIP do
     else
       _ -> nil
     end
+  end
+
+  # Fly.io always sets this header itself
+  defp trusted_header do
+    Application.get_env(:caissa, :client_ip_header) ||
+      if(System.get_env("FLY_APP_NAME"), do: "fly-client-ip")
   end
 
   # IPv4-mapped IPv6 address

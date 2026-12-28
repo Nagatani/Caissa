@@ -1,6 +1,6 @@
 # Caissa アーキテクチャ設計
 
-Caissa（カイッサ）は、Erlang VM (BEAM) の軽量プロセス・耐障害性・PubSub によるリアルタイム同期を最大限に活かす、汎用的なターン制ボードゲーム基盤フレームワークです。
+Caissa（カイッサ）は、Erlang VM (BEAM) の軽量プロセス・耐障害性・PubSub によるリアルタイム同期を最大限に活かす、ボードゲーム用のライブラリです。
 
 ## 設計思想
 
@@ -18,7 +18,6 @@ flowchart TD
     PubSub["Phoenix.PubSub (Caissa.PubSub)"]
     Reg["Caissa.Room.Registry (:unique)"]
     Sup["Caissa.Room.Supervisor (DynamicSupervisor)"]
-    Endpoint["CaissaWeb.Endpoint"]
     R1["Caissa.Room.Server (room_id: A7K2M9)"]
     R2["Caissa.Room.Server (room_id: B3N8P1)"]
     Rn["Caissa.Room.Server (...)"]
@@ -26,20 +25,44 @@ flowchart TD
     App --> PubSub
     App --> Reg
     App --> Sup
-    App --> Endpoint
     Sup --> R1
     Sup --> R2
     Sup --> Rn
 ```
+
+これらは `:caissa` アプリケーションとして、組み込み先のアプリより先に起動します。画面と通信は、組み込み先のエンドポイントが受け持ちます。
+
+```mermaid
+flowchart LR
+    Browser["ブラウザ"] --> Endpoint
+    Client["外部クライアント"] --> Endpoint
+    subgraph 組み込み先のアプリ
+        Endpoint["MyAppWeb.Endpoint"] --> Router["MyAppWeb.Router"]
+        Games["ゲーム (MyGames.*)"]
+    end
+    subgraph Caissa
+        Live["LobbyLive / RoomLive"] --> Manager["Caissa.Room.Manager"]
+        API["JSON API / Channels"] --> Manager
+        Manager --> Room["Caissa.Room.Server"]
+    end
+    Router -- caissa_live --> Live
+    Router -- caissa_api --> API
+    Endpoint -- caissa_socket --> API
+    Room --> Games
+```
+
+このリポジトリの `server/` も、同じ方法でライブラリを使うアプリの1つです。
 
 ### コアモジュールの責務
 
 | モジュール | ファイル | 責務 |
 | --- | --- | --- |
 | `Caissa.Game.Behaviour` | `lib/caissa/game/behaviour.ex` | すべてのゲームルールが実装する共通インターフェース |
-| `Caissa.Games` | `lib/caissa/games.ex` | `config/games.exs` に書かれたゲームモジュールの一覧・起動時の検査・文字列IDからの安全な解決・人数バリデーション |
+| `Caissa.Games` | `lib/caissa/games.ex` | `config :caissa, :games` に書かれたゲームモジュールの一覧・起動時の検査・文字列IDからの安全な解決・人数バリデーション |
 | `Caissa.Games.TicTacToe` | `lib/caissa/games/tic_tac_toe/game.ex` | `Behaviour` のリファレンス実装（3×3 三目並べ） |
 | `CaissaWeb.GameBoard` | `lib/caissa_web/game_board.ex` | ゲームごとの盤面（`<ゲーム>.Board`）の Behaviour と補助関数 |
+| `CaissaWeb.Router` | `lib/caissa_web/router.ex` | 組み込み先のルーターに、画面（`caissa_live`）と API（`caissa_api`）を足すマクロ |
+| `CaissaWeb.Endpoint` | `lib/caissa_web/endpoint.ex` | 組み込み先のエンドポイントに、外部クライアント用の WebSocket を足すマクロ（`caissa_socket`） |
 | `Caissa.Room.Registry` | `lib/caissa/room/registry.ex` | 文字列 `room_id` と `Caissa.Room.Server` の PID を 1対1 で紐づけるユニーク Registry |
 | `Caissa.Room.Supervisor` | `lib/caissa/room/supervisor.ex` | ルームプロセスを動的生成・監視する `DynamicSupervisor` |
 | `Caissa.Room.Server` | `lib/caissa/room/server.ex` | 個別ルームの状態管理・席と接続の管理・タイムアウト制御・PubSub ブロードキャストを担う状態機械（`:gen_statem`） |
