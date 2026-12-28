@@ -177,18 +177,11 @@ defmodule Caissa.Room.Manager do
   end
 
   @doc """
-  Returns snapshots of all active rooms, sorted newest first.
+  Returns snapshots of all active rooms, sorted newest first. Does not wait for any room.
   """
   @spec list_rooms() :: [Server.snapshot()]
   def list_rooms do
-    RoomRegistry.list_rooms()
-    |> Enum.reduce([], fn {_room_id, pid}, acc ->
-      case safe_call(fn -> {:ok, Server.get_state(pid)} end) do
-        {:ok, snapshot} -> [snapshot | acc]
-        {:error, _} -> acc
-      end
-    end)
-    |> Enum.sort_by(& &1.created_at, {:desc, DateTime})
+    Enum.sort_by(RoomRegistry.list_snapshots(), & &1.created_at, {:desc, DateTime})
   end
 
   @doc """
