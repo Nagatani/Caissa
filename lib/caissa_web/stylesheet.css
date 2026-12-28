@@ -851,7 +851,7 @@
 
     &.caissa-active {
       border-color: color-mix(in srgb, var(--caissa-accent-text) 70%, transparent);
-      background: color-mix(in srgb, #615fff 8%, var(--caissa-surface));
+      background: color-mix(in srgb, var(--caissa-accent) 9%, var(--caissa-surface));
     }
   }
 
