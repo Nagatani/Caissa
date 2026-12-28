@@ -67,6 +67,7 @@ flowchart LR
 | `Caissa.Room.Registry` | `lib/caissa/room/registry.ex` | 文字列 `room_id` と `Caissa.Room.Server` の PID を 1対1 で紐づけるユニーク Registry |
 | `Caissa.Room.Supervisor` | `lib/caissa/room/supervisor.ex` | ルームプロセスを動的生成・監視する `DynamicSupervisor` |
 | `Caissa.Room.Server` | `lib/caissa/room/server.ex` | 個別ルームの状態管理・席と接続の管理・タイムアウト制御・PubSub ブロードキャストを担う状態機械（`:gen_statem`） |
+| `Caissa.Room.Store` | `lib/caissa/room/store.ex` | ルームの状態をファイルに保存し、起動時に復元する（`rooms_dir` を設定したときだけ） |
 | `Caissa.Room.Manager` | `lib/caissa/room/manager.ex` | LiveView 等から呼び出す公開ファサード API（作成・参加・開始・アクション・退出・再戦・一覧・購読） |
 
 ---
@@ -114,6 +115,12 @@ stateDiagram-v2
 ### 障害の分離
 - ゲームモジュールで例外が起きた場合や、戻り値が不正だった場合は、ルームが捕捉して `{:error, :game_error}` を返します。盤面は直前の状態のままです。
 - ルームは `restart: :temporary` で、異常終了しても再起動しません。再起動の回数がスーパーバイザーの上限に数えられ、無関係なルームまで終了するのを防ぐためです。異常終了時は `:room_closed` を通知します。
+
+### サーバーの再起動をまたぐ復元
+- `config :caissa, :rooms_dir` を設定すると、`Caissa.Room.Store` がルームの変化のたびに、1ルーム1ファイルで状態を保存します。操作の履歴ではなく状態を残すので、乱数や時刻を使うゲームもそのまま戻せます。
+- 保存は、変化を配信して応答する前に行います。別名で書いてから置き換えるため、途中で止まっても壊れたファイルは残りません。保存に失敗した場合は、ログに残して対局を続けます。
+- 起動時は、エンドポイントより先に復元します。プレイヤーは切断中として扱い、`disconnect_timeout_ms` の間に戻るのを待ちます。ボットは起動し直します。
+- ゲームのモジュールが保存時と違う、無操作タイムアウトより古い、読めない、のいずれかなら復元せずに消します。
 
 ### 無操作タイムアウトの仕組み
 - 参加・アクション・リセットが**成功する**たびにタイマー（デフォルト 30 分、`idle_timeout_ms` オプションで変更可能）をリセットします。拒否された操作（満員時の参加や手番外の操作など）では延長されません。

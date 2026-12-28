@@ -27,6 +27,12 @@ defmodule Caissa.Room.Server do
   leaving the last valid state in place. Rooms are `restart: :temporary`: a restarted
   room would have lost its match anyway, and restarts count towards the supervisor's
   limit, which would eventually take unrelated rooms down.
+
+  ## Restarts of the server
+
+  With `config :caissa, :rooms_dir`, every change is also saved by `Caissa.Room.Store`. A
+  restored room treats its players as disconnected, so they have `:disconnect_timeout_ms` to
+  come back, and starts their bots again. Timers of the game go on from the last change.
   """
 
   @behaviour :gen_statem
@@ -37,6 +43,7 @@ defmodule Caissa.Room.Server do
   alias Caissa.Room.Bot
   alias Caissa.Room.OwnerRegistry
   alias Caissa.Room.Registry, as: RoomRegistry
+  alias Caissa.Room.Store
 
   @default_idle_timeout_ms :timer.minutes(30)
   @default_empty_timeout_ms :timer.minutes(5)
@@ -180,6 +187,13 @@ defmodule Caissa.Room.Server do
 
   @impl true
   def init(opts) do
+    case Keyword.fetch(opts, :restore) do
+      {:ok, saved} -> restore(saved)
+      :error -> open(opts)
+    end
+  end
+
+  defp open(opts) do
     idle_timeout_ms = Keyword.get(opts, :idle_timeout_ms, @default_idle_timeout_ms)
     OwnerRegistry.register(Keyword.get(opts, :owner))
 
@@ -205,8 +219,74 @@ defmodule Caissa.Room.Server do
       end)
 
     {status, data, actions} = start_if_full(:waiting, data)
+    save(status, data)
     broadcast_lobby(status, data)
     {:ok, status, data, [idle_timer(data) | actions]}
+  end
+
+  defp restore(%{room: room, saved_at: saved_at}) do
+    {status, room} = Map.pop!(room, :status)
+    {connected, room} = Map.pop!(room, :connected)
+
+    {data, seat_timers} =
+      __MODULE__
+      |> struct!(room)
+      |> restore_seats(connected)
+
+    {data, game_timers} = restore_timers(data, saved_at)
+
+    # Also what the bots are waiting for
+    publish(status, data)
+    broadcast_lobby(status, data)
+    {:ok, status, data, [idle_timer(data) | seat_timers ++ game_timers]}
+  end
+
+  # Seats taken without a connection never had one to lose
+  defp restore_seats(data, connected) do
+    Enum.reduce(active_players(data), {data, []}, fn player, {data, timers} ->
+      cond do
+        player.bot? ->
+          restore_bot(data, timers, player.id, :owner)
+
+        player.presence == :substituted ->
+          restore_bot(data, timers, player.id, :substitute)
+
+        player.presence == :disconnected or player.id in connected ->
+          {data, timer} = await_return(data, player.id)
+          {data, [timer | timers]}
+
+        true ->
+          {data, timers}
+      end
+    end)
+  end
+
+  defp restore_bot(data, timers, player_id, mode) do
+    case Bot.start(data.room_id, player_id, mode) do
+      {:ok, pid} ->
+        presence = if mode == :owner, do: :connected, else: :substituted
+        data = update_player(data, player_id, &%{&1 | presence: presence})
+        {put_in(data.connections[Process.monitor(pid)], player_id), timers}
+
+      {:error, _reason} ->
+        {data, timer} = await_return(data, player_id)
+        {data, [timer | timers]}
+    end
+  end
+
+  # The time the server was down does not count
+  defp restore_timers(data, saved_at) do
+    now = DateTime.utc_now()
+
+    {actions, timers} =
+      Enum.map_reduce(data.timers, %{}, fn {name, expires_at}, timers ->
+        ms = max(DateTime.diff(expires_at, saved_at, :millisecond), 1)
+
+        {{{:timeout, {:game, name}}, ms, :expired},
+         Map.put(timers, name, DateTime.add(now, ms, :millisecond))}
+      end)
+
+    {%{data | timers: timers}, actions}
   end
 
   @impl true
@@ -330,9 +410,8 @@ defmodule Caissa.Room.Server do
         give_up_seat(status, data, player_id)
 
       true ->
-        data = update_player(data, player_id, &%{&1 | presence: :disconnected})
-        broadcast_room(data, {:room_updated, to_snapshot(status, data)})
-        timer = {{:timeout, {:seat, player_id}}, data.disconnect_timeout_ms, :expired}
+        {data, timer} = await_return(data, player_id)
+        publish(status, data)
         {:keep_state, data, [timer]}
     end
   end
@@ -363,7 +442,7 @@ defmodule Caissa.Room.Server do
         {:error, _reason} -> finish(data, :aborted)
       end
 
-    broadcast_room(data, {:room_updated, to_snapshot(status, data)})
+    publish(status, data)
     if status != :playing, do: broadcast_lobby(status, data)
     {:next_state, status, data, actions}
   end
@@ -379,6 +458,11 @@ defmodule Caissa.Room.Server do
     :ok
   end
 
+  defp await_return(data, player_id) do
+    data = update_player(data, player_id, &%{&1 | presence: :disconnected})
+    {data, {{:timeout, {:seat, player_id}}, data.disconnect_timeout_ms, :expired}}
+  end
+
   defp give_up_seat(status, data, player_id) do
     {status, data, actions} = vacate_seat(status, data, player_id)
     player_gone(status, data, actions)
@@ -386,7 +470,7 @@ defmodule Caissa.Room.Server do
 
   # Losing a player is not activity, so the idle timer only changes once nobody is left
   defp player_gone(status, data, actions) do
-    broadcast_room(data, {:room_updated, to_snapshot(status, data)})
+    publish(status, data)
     broadcast_lobby(status, data)
     idle = if humans(data) == [], do: [idle_timer(data)], else: []
     {:next_state, status, data, idle ++ actions}
@@ -662,8 +746,7 @@ defmodule Caissa.Room.Server do
 
   # Publishes a successful change, replies to the caller, and restarts the idle timer
   defp commit(from, status, data, actions, opts \\ []) do
-    snapshot = to_snapshot(status, data)
-    broadcast_room(data, {:room_updated, snapshot})
+    snapshot = publish(status, data)
     if Keyword.get(opts, :lobby?, true), do: broadcast_lobby(status, data)
 
     idle = if Keyword.get(opts, :activity?, true), do: [idle_timer(data)], else: []
@@ -703,7 +786,26 @@ defmodule Caissa.Room.Server do
     }
   end
 
+  # Every change of a room goes through here, before anybody hears of it
+  defp publish(status, data) do
+    save(status, data)
+    snapshot = to_snapshot(status, data)
+    broadcast_room(data, {:room_updated, snapshot})
+    snapshot
+  end
+
+  defp save(status, data) do
+    room =
+      data
+      |> Map.from_struct()
+      |> Map.delete(:connections)
+      |> Map.merge(%{status: status, connected: Map.values(data.connections)})
+
+    Store.save(data.room_id, data.game_module, room)
+  end
+
   defp announce_closed(data) do
+    Store.delete(data.room_id)
     Registry.unregister(RoomRegistry, data.room_id)
     broadcast_room(data, {:room_closed, data.room_id})
     Phoenix.PubSub.broadcast(@pubsub, lobby_topic(), {:room_closed, data.room_id})

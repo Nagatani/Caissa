@@ -22,7 +22,25 @@ fly scale count 1
 ### 運用上の注意
 
 - **必ず1台で動かしてください。** 部屋は、それを作ったマシンのメモリにだけあります。2台以上にすると、招待された人が別のマシンにつながり、部屋が見つからないことがあります。
-- マシンが止まるか、新しい版を公開すると、対局中の部屋は消えます。`auto_stop_machines` を有効にすると、アクセスがない間に止まります。
+- マシンが止まるか、新しい版を公開すると、対局中の部屋は消えます。[ボリュームに保存する](#公開しても対局を続ける)と、続きから遊べます。`auto_stop_machines` を有効にすると、アクセスがない間に止まります。
+
+### 公開しても対局を続ける
+
+Fly.io のボリューム（有料。料金は [公式の料金表](https://fly.io/docs/about/pricing/) を参照）に部屋を保存します。リージョンは `fly.toml` の `primary_region` と同じにします。
+
+```bash
+fly volumes create caissa_data --region nrt --size 1
+```
+
+`fly.toml` に足して、[`rooms_dir`](installation.md#再起動しても対局を続ける) に `/data/rooms` を設定します。
+
+```toml
+[mounts]
+  source = 'caissa_data'
+  destination = '/data'
+```
+
+公開したら、ログに `could not save room` や `could not restore rooms` が出ていないことを確認してください。
 
 ---
 
@@ -47,6 +65,7 @@ fly scale count 1
 | `CAISSA_MAX_ROOMS_PER_IP` | 1つの IP アドレスが同時に開ける部屋の数 |
 | `CAISSA_ROOM_CREATE_LIMIT` | 1つの IP アドレスが1分間に作れる部屋の数 |
 | `CAISSA_RATE_LIMIT_MAX_REQUESTS` | 1つの IP アドレスが1分間に API を呼べる回数 |
+| `CAISSA_ROOMS_DIR` | 部屋を保存するフォルダ。設定すると、再起動のあとも対局が続く |
 | `CAISSA_CLIENT_IP_HEADER` | プロキシが接続元の IP アドレスを入れるヘッダー（Fly.io では不要） |
 
 公開したら `/health` が `{"status":"ok"}` を返すこと、2つのタブで対局できることを確認します。

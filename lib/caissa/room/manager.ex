@@ -10,6 +10,7 @@ defmodule Caissa.Room.Manager do
   alias Caissa.Room.OwnerRegistry
   alias Caissa.Room.Registry, as: RoomRegistry
   alias Caissa.Room.Server
+  alias Caissa.Room.Store
   alias Caissa.Room.Supervisor, as: RoomSupervisor
 
   @pubsub Caissa.PubSub
@@ -197,6 +198,7 @@ defmodule Caissa.Room.Manager do
   def close_room(room_id) when is_binary(room_id) do
     with {:ok, pid} <- fetch_room_pid(room_id) do
       RoomSupervisor.stop_room(pid)
+      Store.delete(room_id)
       Phoenix.PubSub.broadcast(@pubsub, Server.room_topic(room_id), {:room_closed, room_id})
       Phoenix.PubSub.broadcast(@pubsub, Server.lobby_topic(), {:room_closed, room_id})
       :ok
