@@ -52,6 +52,15 @@ defmodule Caissa.Docs.TutorialTest do
     Code.format_string!(source, plugins: [Phoenix.LiveView.HTMLFormatter], sigils: [])
   end
 
+  test "the CSS has the classes of the board" do
+    [_, css] = Regex.run(~r/```css\n(.*?)```/s, tutorial())
+    board = code("lib/my_games/treasure_hunt/board.ex")
+
+    for [_, class] <- Regex.scan(~r/class="(\w+)"/, board) ++ [[nil, "cell"], [nil, "treasure"]] do
+      assert css =~ ".#{class} "
+    end
+  end
+
   test "the documents install the current version" do
     version = Mix.Project.config()[:version]
 
@@ -62,7 +71,8 @@ defmodule Caissa.Docs.TutorialTest do
 
   test "links to files in the repository exist" do
     for [_, path] <- Regex.scan(~r/\]\((?!http)([^)]+)\)/, tutorial()) do
-      assert File.exists?(Path.expand(path, "docs")), "#{path} does not exist"
+      assert File.exists?(path |> String.replace(~r/#.*/, "") |> Path.expand("docs")),
+             "#{path} does not exist"
     end
   end
 end

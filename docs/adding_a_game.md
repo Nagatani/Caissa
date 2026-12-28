@@ -94,7 +94,7 @@ def handle_timeout(state, :turn), do: {:ok, skip_turn(state), [{:timer, :turn, 3
 | コールバック | 必須 | 説明 |
 | --- | --- | --- |
 | `board(assigns)` | 必須 | 盤面を描く。対局が始まってから呼ばれる |
-| `seats() :: [{記号, CSSクラス, 名前}]` | 任意 | 参加した順の席の見た目。色だけに頼らず、記号でも区別できるようにする |
+| `seats() :: [{記号, CSSクラス, 名前}]` | 任意 | 参加した順の席の見た目。クラスは `caissa-red`、`-blue`、`-green`、`-yellow`、`-black`、`-white` か、`board.css` に書いたもの。色だけに頼らず、記号でも区別できるようにする |
 | `error_messages() :: %{atom => 文言}` | 任意 | ゲーム独自のエラー理由の文言 |
 
 `board/1` では `@game`、`@can_act?`、`@player_id`、`@room`、`@ui` が使えます。内容は [`CaissaWeb.GameBoard`](../lib/caissa_web/game_board.ex) を参照してください。
@@ -105,7 +105,16 @@ def handle_timeout(state, :turn), do: {:ok, skip_turn(state), [{:timer, :turn, 3
 
 - **操作**は `act/1` で送ります。外部クライアントが送る JSON と同じ内容で、`parse_action/1` を通って `handle_action/3` に渡ります。
 - **選択中の駒など、見ている人だけの状態**は `set_ui/1` で覚え、`@ui["キー"]` で読みます。操作が成功したときと、操作できない間は空に戻ります。ブラウザから届く値なので、存在しない駒などが入っていても例外が出ないように書いてください。
-- グリッドのマスが文字の大きさで縦に伸びないよう、グリッドに `grid-rows-*`、各マスに `min-h-0 overflow-hidden` を指定してください。
+
+### 見た目（`board.css`）
+
+`board.ex` と同じ名前の `.css` ファイルを隣に置くと、自動で読み込まれます。登録もビルドの設定も要りません。
+
+- **その盤面の中にだけ効きます。** 盤面の要素の中に入れ子にして配信するため、`.cell` のような短い名前を使えます。`&` は盤面全体を指します。`@keyframes` も書けますが、名前は全体で共有されるので `treasure-hunt-shine` のようにゲーム名を付けます。
+- **色は変数から選びます。** `var(--caissa-border)` などは明暗の両方に合います。[一覧はこちら](installation.md#見た目を変える)。独自の色は `light-dark(明るいとき, 暗いとき)` で書きます。
+- **用意されている部品**: `caissa-button`（強調は `caissa-primary` を追加）、`caissa-badge`、読み上げ専用の `caissa-sr-only`、`<.icon name="trophy" />`。
+- **マスが文字の大きさで縦に伸びないように**、グリッドには `grid-template` で行数も指定し、各マスに `min-block-size: 0` を付けます。
+- **駒の大きさを盤面に合わせる**には、盤面に `container-type: inline-size` を付け、駒の `font-size` を `cqi` で指定します。手本は [チェスの `board.css`](../lib/caissa/games/chess/board.css) です。
 
 手番の案内、残り時間、順位表、参加者欄、開始・退出・再戦のボタンは共通で表示されます。
 

@@ -121,14 +121,9 @@ defmodule CaissaWeb.LobbyLive do
      |> stream_delete_by_dom_id(:rooms, "room-#{room_id}")}
   end
 
-  defp status_badge_classes(:waiting),
-    do: "bg-amber-500/15 text-amber-700 dark:text-amber-300 ring-amber-500/30"
-
-  defp status_badge_classes(:playing),
-    do: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 ring-emerald-500/30"
-
-  defp status_badge_classes(:finished),
-    do: "bg-slate-500/15 text-slate-600 dark:text-slate-300 ring-slate-500/30"
+  defp status_tone(:waiting), do: "warning"
+  defp status_tone(:playing), do: "success"
+  defp status_tone(:finished), do: nil
 
   defp status_label(:waiting), do: "待機中"
   defp status_label(:playing), do: "対戦中"
@@ -138,49 +133,27 @@ defmodule CaissaWeb.LobbyLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} caissa={@caissa}>
-      <div class="space-y-8">
-        <%!-- Hero Header --%>
-        <section class="relative overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-6 sm:p-8 shadow-sm">
-          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div class="space-y-1.5">
-              <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 ring-1 ring-inset ring-indigo-500/20">
-                <span class="size-1.5 rounded-full bg-indigo-500 animate-pulse"></span>
-                1 Room = 1 BEAM Process
-              </div>
-              <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-                対戦ロビー
-              </h1>
-              <p class="text-sm text-slate-600 dark:text-slate-400 max-w-xl">
-                新しいルームを作成するか、稼働中のルームへ参加してリアルタイム対戦を始めましょう。URLを別タブで開くだけで、すぐに対戦できます。
-              </p>
-            </div>
-            <div class="flex items-center gap-3 self-start sm:self-center">
-              <div class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 text-center">
-                <div class="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  稼働中ルーム
-                </div>
-                <div
-                  id="active-rooms-count"
-                  class="text-2xl font-bold text-slate-900 dark:text-white tabular-nums"
-                >
-                  {MapSet.size(@room_ids)}
-                </div>
-              </div>
-            </div>
+      <div class="caissa-stack">
+        <section class="caissa-card caissa-hero">
+          <div>
+            <span class="caissa-badge" data-tone="accent">
+              <span class="caissa-dot"></span> 1 Room = 1 BEAM Process
+            </span>
+            <h1>対戦ロビー</h1>
+            <p>
+              新しいルームを作成するか、稼働中のルームへ参加してリアルタイム対戦を始めましょう。URLを別タブで開くだけで、すぐに対戦できます。
+            </p>
+          </div>
+          <div class="caissa-count">
+            稼働中ルーム <strong id="active-rooms-count">{MapSet.size(@room_ids)}</strong>
           </div>
         </section>
 
-        <%!-- Main Grid: Create Room + Active Rooms --%>
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <%!-- Create Room Card --%>
-          <section class="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-6 shadow-sm">
-            <div class="flex items-center gap-2.5 mb-5">
-              <div class="size-8 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                <.icon name="hero-plus-circle" class="size-5" />
-              </div>
-              <h2 class="text-lg font-semibold text-slate-900 dark:text-white">
-                新規ルームを作成
-              </h2>
+        <div class="caissa-columns caissa-lobby">
+          <section class="caissa-card">
+            <div class="caissa-card-title" data-tone="accent">
+              <.icon name="plus-circle" />
+              <h2>新規ルームを作成</h2>
             </div>
 
             <.form
@@ -188,142 +161,74 @@ defmodule CaissaWeb.LobbyLive do
               id="create-room-form"
               phx-change="validate"
               phx-submit="create_room"
-              class="space-y-4"
+              class="caissa-form"
             >
-              <div>
-                <label
-                  for="lobby_player_name"
-                  class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5"
-                >
-                  プレイヤー名 <span class="text-xs font-normal text-slate-400">(未入力で自動生成)</span>
-                </label>
-                <.input
-                  field={@form[:player_name]}
-                  type="text"
-                  placeholder="例: Alice（空欄ならランダム生成）"
-                  maxlength="24"
-                  class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition"
-                />
-              </div>
-
-              <div>
-                <label
-                  for="lobby_game_id"
-                  class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5"
-                >
-                  ゲーム種別
-                </label>
-                <.input
-                  field={@form[:game_id]}
-                  type="select"
-                  options={@game_options}
-                  class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition"
-                />
-              </div>
+              <.input
+                field={@form[:player_name]}
+                label="プレイヤー名"
+                hint="未入力で自動生成"
+                placeholder="例: Alice（空欄ならランダム生成）"
+                maxlength="24"
+              />
+              <.input field={@form[:game_id]} label="ゲーム種別" options={@game_options} />
 
               <button
                 id="create-room-submit"
                 type="submit"
-                class="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-600/25 transition cursor-pointer"
+                class="caissa-button caissa-primary caissa-wide"
               >
-                <.icon name="hero-play-solid" class="size-4" />
-                <span>ルームを作成して入室</span>
+                <.icon name="play" /> ルームを作成して入室
               </button>
             </.form>
           </section>
 
-          <%!-- Active Rooms Stream --%>
-          <section class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-6 shadow-sm">
-            <div class="flex items-center justify-between mb-5">
-              <div class="flex items-center gap-2.5">
-                <div class="size-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                  <.icon name="hero-signal" class="size-5" />
-                </div>
-                <h2 class="text-lg font-semibold text-slate-900 dark:text-white">
-                  稼働中のルーム一覧
-                </h2>
-              </div>
-              <span class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                <span class="size-2 rounded-full bg-emerald-500 animate-pulse"></span> リアルタイム同期
-              </span>
+          <section class="caissa-card">
+            <div class="caissa-card-title" data-tone="success">
+              <.icon name="signal" />
+              <h2>稼働中のルーム一覧</h2>
+              <small><span class="caissa-dot"></span> リアルタイム同期</small>
             </div>
 
-            <div id="rooms-list" phx-update="stream" class="space-y-3">
-              <div
-                id="rooms-empty-state"
-                class="hidden only:flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 dark:border-slate-700 py-12 px-4 text-center"
-              >
-                <div class="size-12 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 mb-3">
-                  <.icon name="hero-puzzle-piece" class="size-6" />
-                </div>
-                <p class="text-sm font-medium text-slate-700 dark:text-slate-300">
-                  現在稼働中のルームはありません
-                </p>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  左のフォームから最初の対戦ルームを作成してください
-                </p>
+            <div id="rooms-list" phx-update="stream" class="caissa-rooms">
+              <div id="rooms-empty-state" class="caissa-notice">
+                <.icon name="puzzle-piece" />
+                <strong>現在稼働中のルームはありません</strong> 「新規ルームを作成」から最初の対戦ルームを作成してください
               </div>
 
-              <div
-                :for={{dom_id, room} <- @streams.rooms}
-                id={dom_id}
-                class="group flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 hover:border-indigo-400/60 dark:hover:border-indigo-500/50 p-4 transition"
-              >
-                <div class="space-y-1.5 min-w-0">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="font-mono text-sm font-bold tracking-wider text-slate-900 dark:text-white">
-                      #{room.room_id}
-                    </span>
-                    <span class={[
-                      "inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ring-1 ring-inset",
-                      status_badge_classes(room.status)
-                    ]}>
+              <div :for={{dom_id, room} <- @streams.rooms} id={dom_id} class="caissa-room">
+                <div>
+                  <p>
+                    <span class="caissa-room-id">#{room.room_id}</span>
+                    <span class="caissa-badge" data-tone={status_tone(room.status)}>
                       {status_label(room.status)}
                     </span>
-                    <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      {room.game_metadata.name}
+                    <span>{room.game_metadata.name}</span>
+                  </p>
+                  <p>
+                    <.icon name="users" />
+                    <span>{length(room.players)}&nbsp;/&nbsp;{room.max_players}</span>
+                    <span>
+                      {if(room.players == [],
+                        do: "プレイヤー待機中",
+                        else: Enum.map_join(room.players, "、", & &1.name)
+                      )}
                     </span>
-                  </div>
-
-                  <div class="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
-                    <span class="inline-flex items-center gap-1">
-                      <.icon name="hero-users" class="size-3.5" />
-                      {length(room.players)} / {room.max_players}
-                    </span>
-                    <%= if room.players != [] do %>
-                      <span class="truncate">
-                        {Enum.map_join(room.players, "、", & &1.name)}
-                      </span>
-                    <% else %>
-                      <span class="italic text-slate-400">プレイヤー待機中</span>
-                    <% end %>
-                  </div>
+                  </p>
                 </div>
 
-                <div class="shrink-0">
-                  <button
-                    id={"join-room-#{room.room_id}"}
-                    type="button"
-                    phx-click="join_room"
-                    phx-value-room-id={room.room_id}
-                    class={[
-                      "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition cursor-pointer",
-                      if(room.status == :waiting,
-                        do: "bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm",
-                        else:
-                          "bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200"
-                      )
-                    ]}
-                  >
-                    <%= if room.status == :waiting do %>
-                      <.icon name="hero-arrow-right-end-on-rectangle" class="size-4" />
-                      <span>参加する</span>
-                    <% else %>
-                      <.icon name="hero-eye" class="size-4" />
-                      <span>観戦する</span>
-                    <% end %>
-                  </button>
-                </div>
+                <button
+                  id={"join-room-#{room.room_id}"}
+                  type="button"
+                  phx-click="join_room"
+                  phx-value-room-id={room.room_id}
+                  class={["caissa-button", room.status == :waiting && "caissa-primary"]}
+                >
+                  <%= if room.status == :waiting do %>
+                    <.icon name="arrow-right-end-on-rectangle" /> 参加する
+                  <% else %>
+                    <.icon name="eye" /> 観戦する
+                  <% end %>
+                </button>
               </div>
             </div>
           </section>

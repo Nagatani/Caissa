@@ -46,6 +46,8 @@ defmodule CaissaWeb.Router do
           live "/", CaissaWeb.LobbyLive, :index
           live "/rooms/:id", CaissaWeb.RoomLive, :show
         end
+
+        get "/caissa-css/*path", CaissaWeb.Stylesheet, []
       end
     end
   end

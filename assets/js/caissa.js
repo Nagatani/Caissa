@@ -31,3 +31,12 @@ window.addEventListener("phx:caissa:seat", ({detail: {room_id, token}}) => {
     // Storage may be unavailable; the game still works without seat recovery
   }
 })
+
+// The styles are loaded in the page itself. A copy in <head> keeps the page styled while
+// LiveView replaces it with the next one
+const keepStyles = () => {
+  const link = document.querySelector("body link[data-caissa-shared]")
+  if (link) document.head.append(link.cloneNode())
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", keepStyles)
+else keepStyles()

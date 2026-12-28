@@ -1,0 +1,64 @@
+.board {
+  container-type: inline-size;
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  gap: 1rem;
+  inline-size: min(100%, 340px);
+  aspect-ratio: 1;
+  padding: 1rem;
+  border: 1px solid var(--caissa-border);
+  border-radius: calc(var(--caissa-radius) * 1.33);
+  background: light-dark(#f1f5f9, #040817);
+}
+
+.cell {
+  display: grid;
+  place-items: center;
+  min-block-size: 0;
+  border: 1px solid var(--caissa-border);
+  border-radius: var(--caissa-radius);
+  background: light-dark(#fff, #0f172a);
+  box-shadow: var(--caissa-shadow);
+  font-size: 19cqi;
+  font-weight: 900;
+  line-height: 1;
+
+  &:enabled:hover {
+    border-color: var(--caissa-accent-text);
+    background: light-dark(#eef2ff, #1e1b4b);
+  }
+
+  &:enabled:active {
+    scale: 0.95;
+  }
+
+  &.last {
+    box-shadow: 0 0 0 2px color-mix(in srgb, #615fff 45%, transparent);
+  }
+
+  &.win {
+    border: 2px solid #00bc7d;
+    background: color-mix(in srgb, #00bc7d 20%, transparent);
+    box-shadow: none;
+    scale: 1.02;
+  }
+}
+
+.x {
+  color: light-dark(#4f39f6, #7c86ff);
+}
+
+.o {
+  color: light-dark(#ff2056, #ff637e);
+}
+
+/* The seats, next to the names */
+.x-seat {
+  background: color-mix(in srgb, #615fff 15%, transparent);
+  color: light-dark(#4f39f6, #7c86ff);
+}
+
+.o-seat {
+  background: color-mix(in srgb, #ff2056 15%, transparent);
+  color: light-dark(#ff2056, #ff637e);
+}

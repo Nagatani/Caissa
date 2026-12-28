@@ -16,8 +16,7 @@ config :caissa_server, CaissaServer.Endpoint,
   debug_errors: true,
   secret_key_base: "zPG3FKqNoj6vj3eQYwUtWmAK2aFEkaksQ3RCB6DzlZFHHLCNyjf76C97S0bZAHAD",
   watchers: [
-    esbuild: {Esbuild, :install_and_run, [:caissa_server, ~w(--sourcemap=inline --watch)]},
-    tailwind: {Tailwind, :install_and_run, [:caissa_server, ~w(--watch)]}
+    esbuild: {Esbuild, :install_and_run, [:caissa_server, ~w(--sourcemap=inline --watch)]}
   ]
 
 # ## SSL Support

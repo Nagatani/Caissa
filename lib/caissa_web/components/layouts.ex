@@ -5,54 +5,49 @@ defmodule CaissaWeb.Layouts do
   use CaissaWeb, :html
 
   alias CaissaWeb.Mount
+  alias CaissaWeb.Stylesheet
 
   attr :flash, :map, required: true
   attr :caissa, :map, required: true, doc: "how Caissa was mounted, see CaissaWeb.Mount"
 
+  attr :game_module, :atom, default: nil, doc: "the game whose styles are needed"
+
   slot :inner_block, required: true
 
-  def app(%{caissa: %{layout?: true}} = assigns), do: ~H"{render_slot(@inner_block)}"
+  def app(%{caissa: %{layout?: true}} = assigns) do
+    ~H"""
+    <div class="caissa">
+      <Stylesheet.links caissa={@caissa} game_module={@game_module} />
+      <div class="caissa-content">{render_slot(@inner_block)}</div>
+    </div>
+    """
+  end
 
   def app(assigns) do
     ~H"""
-    <div class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
-      <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md">
-        <div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <.link
-            navigate={Mount.lobby_path(@caissa)}
-            class="flex items-center gap-3 group focus:outline-none"
-          >
-            <div class="size-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shadow-indigo-600/30 group-hover:bg-indigo-500 transition-colors">
-              <.icon name="hero-squares-2x2-solid" class="size-5" />
-            </div>
-            <div class="flex flex-col">
-              <span class="text-base font-bold tracking-tight text-slate-900 dark:text-white leading-none">
-                {@caissa.title || "Caissa"}
-              </span>
-              <span
-                :if={!@caissa.title}
-                class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5"
-              >
-                BEAM Board Game Engine
-              </span>
-            </div>
+    <div class="caissa caissa-app">
+      <Stylesheet.links caissa={@caissa} game_module={@game_module} />
+      <header class="caissa-header">
+        <div>
+          <.link navigate={Mount.lobby_path(@caissa)} class="caissa-brand">
+            <span class="caissa-logo"><.icon name="squares-2x2" /></span>
+            <span>
+              <strong>{@caissa.title || "Caissa"}</strong>
+              <small :if={!@caissa.title}>BEAM Board Game Engine</small>
+            </span>
           </.link>
 
-          <div class="flex items-center gap-3">
-            <.link
-              navigate={Mount.lobby_path(@caissa)}
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors"
-            >
-              <.icon name="hero-home" class="size-4" />
-              <span class="whitespace-nowrap">ロビー</span>
+          <nav>
+            <.link navigate={Mount.lobby_path(@caissa)} class="caissa-nav-link">
+              <.icon name="home" /> ロビー
             </.link>
             <.theme_toggle />
-          </div>
+          </nav>
         </div>
       </header>
 
-      <main class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
-        {render_slot(@inner_block)}
+      <main class="caissa-main">
+        <div class="caissa-content">{render_slot(@inner_block)}</div>
       </main>
 
       <.flash_group flash={@flash} />
@@ -72,7 +67,7 @@ defmodule CaissaWeb.Layouts do
 
   def flash_group(assigns) do
     ~H"""
-    <div id={@id} aria-live="polite">
+    <div id={@id} class="caissa-flashes" aria-live="polite">
       <.flash kind={:info} flash={@flash} />
       <.flash kind={:error} flash={@flash} />
 
@@ -88,7 +83,7 @@ defmodule CaissaWeb.Layouts do
         hidden
       >
         {gettext("Attempting to reconnect")}
-        <.icon name="hero-arrow-path" class="ml-1 size-3 motion-safe:animate-spin" />
+        <.icon name="arrow-path" class="caissa-spin" />
       </.flash>
 
       <.flash
@@ -103,44 +98,32 @@ defmodule CaissaWeb.Layouts do
         hidden
       >
         {gettext("Attempting to reconnect")}
-        <.icon name="hero-arrow-path" class="ml-1 size-3 motion-safe:animate-spin" />
+        <.icon name="arrow-path" class="caissa-spin" />
       </.flash>
     </div>
     """
   end
 
-  @doc """
-  Provides dark vs light theme toggle based on themes defined in app.css.
-
-  See <head> in root.html.heex which applies the theme before page load.
-  """
-  def theme_toggle(assigns) do
+  # The script in <head> of the app, which mix phx.new creates, applies the theme before the
+  # page is shown. Without it the browser setting is followed and the toggle is hidden
+  defp theme_toggle(assigns) do
     ~H"""
-    <div class="card relative flex flex-row items-center border-2 border-base-300 bg-base-300 rounded-full">
-      <div class="absolute w-1/3 h-full rounded-full border-1 border-base-200 bg-base-100 brightness-200 left-0 [[data-theme=light]_&]:left-1/3 [[data-theme=dark]_&]:left-2/3 [[data-theme-source=system]_&]:!left-0 transition-[left]" />
-
+    <div class="caissa-theme" role="group" aria-label="配色">
       <button
-        class="flex p-2 cursor-pointer w-1/3"
+        :for={
+          {theme, icon, label} <- [
+            {"system", "computer-desktop", "端末の設定に合わせる"},
+            {"light", "sun", "ライト"},
+            {"dark", "moon", "ダーク"}
+          ]
+        }
+        type="button"
         phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="system"
+        data-phx-theme={theme}
+        aria-label={label}
+        title={label}
       >
-        <.icon name="hero-computer-desktop-micro" class="size-4 opacity-75 hover:opacity-100" />
-      </button>
-
-      <button
-        class="flex p-2 cursor-pointer w-1/3"
-        phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="light"
-      >
-        <.icon name="hero-sun-micro" class="size-4 opacity-75 hover:opacity-100" />
-      </button>
-
-      <button
-        class="flex p-2 cursor-pointer w-1/3"
-        phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="dark"
-      >
-        <.icon name="hero-moon-micro" class="size-4 opacity-75 hover:opacity-100" />
+        <.icon name={icon} />
       </button>
     </div>
     """

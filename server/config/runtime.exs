@@ -96,7 +96,7 @@ if config_env() == :dev do
         # Static assets, except user uploads
         ~r"priv/static/(?!uploads/).*\.(js|css|png|jpeg|jpg|gif|svg)$",
         # Pages and boards, here and in the library
-        ~r"lib/.*\.(ex|heex)$"
+        ~r"lib/.*\.(ex|heex|css)$"
       ]
     ]
 end

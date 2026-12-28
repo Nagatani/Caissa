@@ -7,7 +7,8 @@ defmodule Mix.Tasks.Caissa.Install do
       $ mix caissa.install
       $ mix caissa.install --path /play
 
-  It edits the router, the assets, the formatter and `config/config.exs`. Running it again
+  It edits the router, `app.js`, the formatter and `config/config.exs`. The styles need no
+  setup, because Caissa serves them itself. Running it again
   changes nothing. When a file does not look as expected, it is left alone and the change to
   make by hand is printed.
 
@@ -81,11 +82,6 @@ defmodule Mix.Tasks.Caissa.Install do
     // In the options of the LiveSocket
     params: () => ({_csrf_token: csrfToken, ...caissa.params()}),
     hooks: {...colocatedHooks, ...caissa.hooks},
-    """)
-
-    edit("assets/css/app.css", "deps/caissa/lib", &css/1, """
-    @source "../../deps/caissa/lib";
-    @source "../../lib/my_games";
     """)
 
     edit(".formatter.exs", ":caissa", &formatter/1, """
@@ -167,23 +163,16 @@ defmodule Mix.Tasks.Caissa.Install do
     end
   end
 
-  defp css(content) do
-    insert_after(content, ~r{^@source "\.\./\.\./lib/[^\n]*\n}m, """
-    @source "../../lib/my_games";
-    @source "../../deps/caissa/lib";
-    """)
-  end
-
   defp formatter(content) do
     if String.contains?(content, "import_deps: [") do
       String.replace(content, "import_deps: [", "import_deps: [:caissa, ", global: false)
     end
   end
 
-  # Repeats the line for the router, which matches on every version of phx.new
+  # Repeats the line for the router, adding the CSS of boards. That line matches on every version of phx.new
   defp live_reload(content) do
     with [line] <- Regex.run(~r{^ *~r"lib/\w+_web/router\\\.ex\$"\w*,?\n}m, content) do
-      rule = String.replace(line, ~r{lib/\w+_web/router}, "lib/my_games/.*")
+      rule = String.replace(line, ~r{lib/\w+_web/router\\\.ex}, "lib/my_games/.*\\.(ex|css)")
       rule = if rule =~ ~r/,\n\z/, do: rule, else: String.replace(rule, "\n", ",\n")
       String.replace(content, line, rule <> line)
     end

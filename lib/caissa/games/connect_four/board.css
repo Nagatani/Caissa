@@ -1,0 +1,49 @@
+.board {
+  display: grid;
+  grid-template: repeat(6, 1fr) / repeat(7, 1fr);
+  gap: 0.5rem;
+  inline-size: min(100%, 440px);
+  aspect-ratio: 7 / 6;
+  padding: 0.75rem;
+  border: 2px solid light-dark(#1c398e, #162456);
+  border-radius: calc(var(--caissa-radius) * 1.33);
+  background: light-dark(#1447e6, #1c398e);
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.15);
+}
+
+.cell {
+  display: grid;
+  place-items: center;
+  min-block-size: 0;
+  border-radius: 50%;
+  background: light-dark(#f1f5f9, #020618);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.1);
+
+  &:enabled:hover {
+    box-shadow: 0 0 0 2px #90c5ff;
+  }
+
+  &.last {
+    box-shadow: 0 0 0 2px rgb(255 255 255 / 0.8);
+  }
+
+  &.win {
+    box-shadow: 0 0 0 3px #00d492;
+    scale: 1.04;
+  }
+}
+
+.disc {
+  inline-size: 86%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.2);
+
+  &.red {
+    background: linear-gradient(to bottom right, #ff637e, #ff2056, #c70036);
+  }
+
+  &.yellow {
+    background: linear-gradient(to bottom right, #ffd230, #ffb900, #fe9a00);
+  }
+}

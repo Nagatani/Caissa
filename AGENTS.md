@@ -13,28 +13,19 @@ This is a web application written using the Phoenix web framework.
   - You failed to follow the Authenticated Routes guidelines, or you failed to pass `current_scope` to `<Layouts.app>`
   - **Always** fix the `current_scope` error by moving your routes to the proper `live_session` and ensure you pass `current_scope` as needed
 - Phoenix v1.8 moved the `<.flash_group>` component to the `Layouts` module. You are **forbidden** from calling `<.flash_group>` outside of the `layouts.ex` module
-- Out of the box, `core_components.ex` imports an `<.icon name="hero-x-mark" class="w-5 h-5"/>` component for hero icons. **Always** use the `<.icon>` component for icons, **never** use `Heroicons` modules or similar
+- **Always** use the `<.icon name="trophy" />` component for icons. Its inline SVGs are in `lib/caissa_web/components/icon.ex`; add the path there when another one is needed
 - **Always** use the imported `<.input>` component for form inputs from `core_components.ex` when available. `<.input>` is imported and using it will save steps and prevent errors
-- If you override the default input classes (`<.input class="myclass px-2 py-1 rounded-lg">)`) class with your own values, no default classes are inherited, so your
-custom classes must fully style the input
 
 ### JS and CSS guidelines
 
-- **Use Tailwind CSS classes and custom CSS rules** to create polished, responsive, and visually stunning interfaces.
-- Tailwindcss v4 **no longer needs a tailwind.config.js** and uses a new import syntax in `app.css`:
-
-      @import "tailwindcss" source(none);
-      @source "../css";
-      @source "../js";
-      @source "../../lib/my_app_web";
-
-- **Always use and maintain this import syntax** in the app.css file for projects generated with `phx.new`
-- **Never** use `@apply` when writing raw css
-- **Always** manually write your own tailwind-based components instead of using daisyUI for a unique, world-class design
-- Out of the box **only the app.js and app.css bundles are supported**
-  - You cannot reference an external vendor'd script `src` or link `href` in the layouts
-  - You must import the vendor deps into app.js and app.css to use them
-  - **Never write inline <script>custom js</script> tags within templates**
+- **Keep front-end dependencies to a minimum.** Do not add CSS or JS libraries, icon packages, fonts or CDNs. Reach for what browsers provide first
+- Write **plain, modern CSS**: custom properties, nesting, `light-dark()`, container queries, `color-mix()`, `:has()`. Do not use Tailwind CSS or daisyUI
+- Players join from phones with a link, so only use features that Safari has supported for about two years, unless the page still works without them. Keep the list in `docs/installation.md` up to date
+- Shared styles are in `lib/caissa_web/stylesheet.css`. Class names there start with `caissa-`, because the page also contains the CSS of the app using Caissa
+- The styles of a board are in `board.css` next to `board.ex` and only apply to that board, so short names are fine
+- Take colours from the `--caissa-*` properties, or give both schemes with `light-dark()`
+- `CaissaWeb.Stylesheet` serves the CSS. The app using Caissa must not need any CSS tools
+- JS is bundled by esbuild from `app.js`. **Never write inline `<script>` tags within templates**
 
 ### UI/UX & design guidelines
 
@@ -236,10 +227,10 @@ custom classes must fully style the input
          |> stream(:messages, messages, reset: true)}
       end
 
-- LiveView streams *do not support counting or empty states*. If you need to display a count, you must track it using a separate assign. For empty states, you can use Tailwind classes:
+- LiveView streams *do not support counting or empty states*. If you need to display a count, you must track it using a separate assign. For empty states, use CSS, such as `.tasks-empty:not(:only-child) { display: none }`:
 
       <div id="tasks" phx-update="stream">
-        <div class="hidden only:block">No tasks yet</div>
+        <div id="tasks-empty" class="tasks-empty">No tasks yet</div>
         <div :for={{id, task} <- @streams.tasks} id={id}>
           {task.name}
         </div>

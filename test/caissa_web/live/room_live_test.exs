@@ -59,8 +59,8 @@ defmodule CaissaWeb.RoomLiveTest do
     # Board is cleared on both views
     refute has_element?(view1, "#reset-room-btn")
     refute has_element?(view2, "#reset-room-btn")
-    assert has_element?(view1, "#cell-0", "空")
-    assert has_element?(view2, "#cell-0", "空")
+    assert has_element?(view1, "#cell-0.cell:not(.x):not(.o)")
+    assert has_element?(view2, "#cell-0.cell:not(.x):not(.o)")
   end
 
   defp reload(conn, room_id, token) do
@@ -211,8 +211,8 @@ defmodule CaissaWeb.RoomLiveTest do
     end
 
     assert has_element?(view, "#chess-end-reason", "チェックメイト")
-    assert has_element?(view, "#cell-60.bg-rose-500\\/75")
-    refute has_element?(view, "#cell-4.bg-rose-500\\/75")
+    assert has_element?(view, "#cell-60.checked")
+    refute has_element?(view, "#cell-4.checked")
   end
 
   test "the host adds and removes bots", %{conn: conn} do
@@ -290,6 +290,6 @@ defmodule CaissaWeb.RoomLiveTest do
 
     # Click top cell of column 3 (pos 3) -> disc lands at bottom cell (row 5, col 3 = pos 38)
     view1 |> element("#cell-3") |> render_click()
-    assert has_element?(view2, "#cell-38 span.from-rose-400")
+    assert has_element?(view2, "#cell-38 .disc.red")
   end
 end
