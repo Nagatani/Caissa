@@ -75,3 +75,5 @@ fly scale count 1
 `main` へ push すると、`.github/workflows/ci.yml` がテストと監査を実行し、**すべて成功した場合だけ** Fly.io へデプロイします（リポジトリのシークレット `FLY_API_TOKEN` が必要です）。
 
 デプロイすると対局中のルームが失われるため、`docs/`・`examples/`・テスト・`.github/`・Markdown・`LICENSE` だけの変更ではデプロイしません。
+
+それ以外の変更でも、誰かが対局している間は、終わるまで最大30分待ってからデプロイします（[`wait_for_matches.sh`](../.github/scripts/wait_for_matches.sh)）。30分たっても終わらない場合と、対局中か確認できない場合（`CAISSA_API_KEY` を設定しているときなど）は、そのままデプロイします。待たずに公開したいときは、手元で `fly deploy` を実行します。

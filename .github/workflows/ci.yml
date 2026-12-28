@@ -136,6 +136,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
-      - run: flyctl deploy --remote-only
+
+      # Build first, so little time passes between the last check and the restart
+      - name: Build the image
+        run: flyctl deploy --remote-only --build-only --push --image-label "$GITHUB_SHA"
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
+      - name: Wait for matches to end, up to 30 minutes
+        run: |
+          host=$(sed -n "s/^ *PHX_HOST = '\(.*\)'/\1/p" fly.toml)
+          .github/scripts/wait_for_matches.sh "https://$host" 1800
+
+      - name: Deploy
+        run: |
+          app=$(sed -n "s/^app = '\(.*\)'/\1/p" fly.toml)
+          flyctl deploy --image "registry.fly.io/$app:$GITHUB_SHA"
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
