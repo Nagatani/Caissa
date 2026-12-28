@@ -148,9 +148,9 @@ jobs:
           host=$(sed -n "s/^ *PHX_HOST = '\(.*\)'/\1/p" fly.toml)
           .github/scripts/wait_for_matches.sh "https://$host" 1800
 
-      - name: Deploy
+      - name: Deploy, or go back to the running version
         run: |
           app=$(sed -n "s/^app = '\(.*\)'/\1/p" fly.toml)
-          flyctl deploy --image "registry.fly.io/$app:deployment-$GITHUB_SHA"
+          .github/scripts/deploy.sh "$app" "registry.fly.io/$app:deployment-$GITHUB_SHA"
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
