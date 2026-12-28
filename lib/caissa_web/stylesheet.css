@@ -230,8 +230,8 @@
   border-radius: 100vmax;
   background: var(--caissa-sunken);
 
-  /* The app has no script for themes */
-  :root:not([data-theme]) & {
+  /* The app has no script for themes, or its own kind of themes */
+  :root:not([data-theme="light"], [data-theme="dark"]) & {
     display: none;
   }
 
