@@ -15,19 +15,23 @@ defmodule CaissaWeb.Seat do
   @doc """
   Builds the player to join a room with, from an optional token and requested name.
 
-  With a valid token and no name, the name is left empty so the room keeps the current one.
+  `context` is the socket, or anything else `Phoenix.Token` can read the secret of the
+  endpoint from. With a valid token and no name, the name is left empty so the room keeps the current one.
   """
-  @spec player(String.t(), term(), term()) :: %{id: String.t(), name: String.t()}
-  def player(room_id, token, name) do
-    case verify(room_id, token) do
+  @spec player(Phoenix.Token.context(), String.t(), term(), term()) :: %{
+          id: String.t(),
+          name: String.t()
+        }
+  def player(context, room_id, token, name) do
+    case verify(context, room_id, token) do
       {:ok, player_id} -> %{id: player_id, name: clean_name(name)}
       :error -> %{id: generate_id(), name: resolve_name(name)}
     end
   end
 
-  @spec sign(String.t(), String.t()) :: String.t()
-  def sign(room_id, player_id) do
-    Phoenix.Token.sign(CaissaWeb.Endpoint, @salt, %{room_id: room_id, player_id: player_id})
+  @spec sign(Phoenix.Token.context(), String.t(), String.t()) :: String.t()
+  def sign(context, room_id, player_id) do
+    Phoenix.Token.sign(context, @salt, %{room_id: room_id, player_id: player_id})
   end
 
   @doc "Trims a requested name, falling back to a random one."
@@ -45,8 +49,8 @@ defmodule CaissaWeb.Seat do
 
   defp clean_name(_), do: ""
 
-  defp verify(room_id, token) when is_binary(token) and token != "" do
-    case Phoenix.Token.verify(CaissaWeb.Endpoint, @salt, token, max_age: @max_age_seconds) do
+  defp verify(context, room_id, token) when is_binary(token) and token != "" do
+    case Phoenix.Token.verify(context, @salt, token, max_age: @max_age_seconds) do
       {:ok, %{room_id: ^room_id, player_id: player_id}} when is_binary(player_id) ->
         {:ok, player_id}
 
@@ -55,7 +59,7 @@ defmodule CaissaWeb.Seat do
     end
   end
 
-  defp verify(_room_id, _token), do: :error
+  defp verify(_context, _room_id, _token), do: :error
 
   defp generate_id, do: "p_" <> Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
 end

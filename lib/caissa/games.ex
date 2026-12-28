@@ -1,16 +1,35 @@
 defmodule Caissa.Games do
   @moduledoc """
-  Registry of available board game implementations in Caissa, listed in `config/games.exs`.
+  The games people can play. Without configuration these are the bundled games. To choose
+  them, and to add your own, list them in `config/config.exs` in display order. The first one
+  is the default:
+
+      config :caissa, :games, [MyGames.TreasureHunt, Caissa.Games.Chess]
 
   Provides safe lookup from string identifiers to game modules without
   converting untrusted input to atoms.
   """
 
+  @bundled [
+    Caissa.Games.TicTacToe,
+    Caissa.Games.Reversi,
+    Caissa.Games.Chess,
+    Caissa.Games.ConnectFour,
+    Caissa.Games.ColorReversi,
+    Caissa.Games.NumberPick
+  ]
+
+  @doc """
+  Returns the games that come with Caissa.
+  """
+  @spec bundled() :: [module()]
+  def bundled, do: @bundled
+
   @doc """
   Returns all registered game modules.
   """
   @spec list_games() :: [module()]
-  def list_games, do: Application.fetch_env!(:caissa, :games)
+  def list_games, do: Application.get_env(:caissa, :games, @bundled)
 
   @doc """
   Raises when the configured games cannot be used, so mistakes show up at startup with a
@@ -18,7 +37,7 @@ defmodule Caissa.Games do
   """
   @spec validate!() :: :ok
   def validate! do
-    if list_games() == [], do: raise(ArgumentError, "config/games.exs must list a game")
+    if list_games() == [], do: raise(ArgumentError, "config :caissa, :games must list a game")
 
     for mod <- list_games(),
         {function, arity} <- [
@@ -29,15 +48,18 @@ defmodule Caissa.Games do
         ],
         not implements?(mod, function, arity) do
       raise ArgumentError,
-            "#{inspect(mod)} is listed in config/games.exs, but does not define " <>
+            "#{inspect(mod)} is listed in config :caissa, :games, but does not define " <>
               "#{function}/#{arity}. Check the module name and Caissa.Game.Behaviour"
     end
 
     ids = Enum.map(list_games(), &metadata(&1).id)
 
     case ids -- Enum.uniq(ids) do
-      [] -> :ok
-      [id | _] -> raise ArgumentError, "more than one game in config/games.exs has the ID #{id}"
+      [] ->
+        :ok
+
+      [id | _] ->
+        raise ArgumentError, "more than one game in config :caissa, :games has the ID #{id}"
     end
   end
 

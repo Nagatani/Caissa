@@ -38,27 +38,68 @@ jobs:
           path: |
             deps
             _build
-          key: ${{ runner.os }}-mix-${{ hashFiles('**/mix.lock') }}
+            server/deps
+            server/_build
+          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock', 'server/mix.lock') }}
           restore-keys: |
             ${{ runner.os }}-mix-
 
       - name: Install dependencies
-        run: mix deps.get
+        run: mix deps.get && (cd server && mix deps.get)
 
       - name: Audit Hex dependencies for retired packages
-        run: mix hex.audit
+        run: mix hex.audit && (cd server && mix hex.audit)
 
       - name: Check unused dependencies
-        run: mix deps.unlock --check-unused
+        run: mix deps.unlock --check-unused && (cd server && mix deps.unlock --check-unused)
 
       - name: Check formatting
-        run: mix format --check-formatted
+        # The server uses the formatter rules of the library
+        run: mix format --check-formatted && (cd server && mix format --check-formatted)
 
       - name: Compile with warnings as errors
         run: mix compile --warnings-as-errors
 
       - name: Run test suite
         run: mix test
+
+      - name: Test the server
+        working-directory: server
+        run: mix compile --warnings-as-errors && mix test
+
+  # Follows docs/tutorial.md with the current version of Phoenix, which changes the files
+  # that mix caissa.install edits
+  install:
+    name: Install into a new Phoenix app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Mix cannot fetch from a shallow repository
+          fetch-depth: 0
+
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.18.4"
+          otp-version: "28"
+
+      - name: Create an app and install Caissa
+        run: |
+          mix local.hex --force && mix local.rebar --force
+          mix archive.install hex phx_new --force
+          # Nor from one without a branch
+          git checkout -B ci
+          cd "$RUNNER_TEMP"
+          mix phx.new arcade --no-ecto --no-mailer --no-install
+          cd arcade
+          sed -i "s#{:phoenix, #{:caissa, git: \"file://$GITHUB_WORKSPACE\"},\n      {:phoenix, #" mix.exs
+          mix deps.get
+          mix caissa.install | tee install.log
+          ! grep "please add to" install.log
+          mix caissa.gen.game treasure_hunt
+          mix setup
+          mix precommit
+          grep -q caissa_seats priv/static/assets/js/app.js
 
   # Deploying drops every in-memory game, so skip it when nothing in the release changed.
   # A separate job, so a docs-only push cannot displace a deploy waiting in deploy-group.
@@ -80,7 +121,7 @@ jobs:
           # Exit 0 = only ignored files changed; anything else (including errors) deploys
           if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- . \
             ':(exclude,glob)**/*.md' ':(exclude)docs' ':(exclude)examples' \
-            ':(exclude)test' ':(exclude).github' ':(exclude)LICENSE'; then
+            ':(exclude)test' ':(exclude)server/test' ':(exclude).github' ':(exclude)LICENSE'; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -88,7 +129,7 @@ jobs:
 
   deploy:
     name: Deploy to Fly.io
-    needs: [test_and_audit, release_changes]
+    needs: [test_and_audit, install, release_changes]
     if: needs.release_changes.outputs.changed == 'true'
     runs-on: ubuntu-latest
     concurrency: deploy-group

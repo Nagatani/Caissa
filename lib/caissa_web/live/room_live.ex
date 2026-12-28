@@ -4,23 +4,24 @@ defmodule CaissaWeb.RoomLive do
   alias Caissa.Games
   alias Caissa.Room.Manager
   alias CaissaWeb.GamePresentation
+  alias CaissaWeb.Mount
   alias CaissaWeb.RoomSerializer
   alias CaissaWeb.Seat
 
   @impl true
   def mount(%{"id" => room_id} = params, _session, socket) do
     if connected?(socket) do
-      player = Seat.player(room_id, seat_token(socket, room_id), Map.get(params, "name"))
+      player = Seat.player(socket, room_id, seat_token(socket, room_id), params["name"])
       Manager.subscribe_room(room_id)
 
       case Manager.join_room(room_id, player, connection: self()) do
         {:ok, snapshot} ->
-          token = Seat.sign(room_id, player.id)
+          token = Seat.sign(socket, room_id, player.id)
 
           {:ok,
            socket
            |> assign_room(snapshot, player.id, :player)
-           |> push_event("seat", %{room_id: room_id, token: token})}
+           |> push_event("caissa:seat", %{room_id: room_id, token: token})}
 
         {:error, reason} when reason in [:room_full, :game_in_progress] ->
           {:ok, mount_viewer(socket, room_id, player.id, :spectator)}
@@ -65,11 +66,11 @@ defmodule CaissaWeb.RoomLive do
     |> assign(:ui, if(can_act?, do: socket.assigns.ui, else: %{}))
   end
 
-  # Tokens are kept per browser tab (see assets/js/app.js), so a reload returns to the
+  # Tokens are kept per browser tab (see assets/js/caissa.js), so a reload returns to the
   # same seat while a second tab still joins as another player
   defp seat_token(socket, room_id) do
     case get_connect_params(socket) do
-      %{"seats" => %{^room_id => token}} -> token
+      %{"caissa_seats" => %{^room_id => token}} -> token
       _ -> nil
     end
   end
@@ -77,7 +78,11 @@ defmodule CaissaWeb.RoomLive do
   @impl true
   def handle_params(%{"name" => _name}, _uri, socket) do
     if connected?(socket) do
-      {:noreply, push_patch(socket, to: ~p"/rooms/#{socket.assigns.room_id}", replace: true)}
+      {:noreply,
+       push_patch(socket,
+         to: Mount.room_path(socket.assigns.caissa, socket.assigns.room_id),
+         replace: true
+       )}
     else
       {:noreply, socket}
     end
@@ -132,7 +137,7 @@ defmodule CaissaWeb.RoomLive do
       Manager.leave_room(socket.assigns.room_id, socket.assigns.player_id)
     end
 
-    {:noreply, push_navigate(socket, to: ~p"/")}
+    {:noreply, push_navigate(socket, to: Mount.lobby_path(socket.assigns.caissa))}
   end
 
   @impl true
@@ -170,7 +175,7 @@ defmodule CaissaWeb.RoomLive do
     {:noreply,
      socket
      |> put_flash(:info, "ルーム #{room_id} はタイムアウトまたは終了により閉じられました。")
-     |> push_navigate(to: ~p"/")}
+     |> push_navigate(to: Mount.lobby_path(socket.assigns.caissa))}
   end
 
   # View helpers
@@ -188,7 +193,7 @@ defmodule CaissaWeb.RoomLive do
   defp redirect_not_found(socket, room_id) do
     socket
     |> put_flash(:error, "ルーム #{room_id} は見つかりませんでした。")
-    |> push_navigate(to: ~p"/")
+    |> push_navigate(to: Mount.lobby_path(socket.assigns.caissa))
   end
 
   defp player_by_id(players, id) do
@@ -264,13 +269,13 @@ defmodule CaissaWeb.RoomLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} caissa={@caissa}>
       <div class="space-y-6">
         <%!-- Room Top Bar --%>
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 px-5 py-4 shadow-sm">
           <div class="flex items-center gap-3 flex-wrap">
             <.link
-              navigate={~p"/"}
+              navigate={Mount.lobby_path(@caissa)}
               id="back-to-lobby-link"
               class="inline-flex items-center justify-center size-9 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
               title="ロビーに戻る"

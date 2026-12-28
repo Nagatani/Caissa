@@ -1,94 +1,89 @@
 defmodule Caissa.MixProject do
   use Mix.Project
 
+  @version "0.1.0"
+  @source_url "https://github.com/Nagatani/Caissa"
+
   def project do
     [
       app: :caissa,
-      version: "0.1.0",
+      version: @version,
       elixir: "~> 1.17",
       elixirc_paths: elixirc_paths(Mix.env()),
-      start_permanent: Mix.env() == :prod,
+      compilers: [:phoenix_live_view] ++ Mix.compilers(),
       aliases: aliases(),
       deps: deps(),
-      compilers: [:phoenix_live_view] ++ Mix.compilers(),
-      listeners: [Phoenix.CodeReloader]
+      description: "Online multiplayer board games for Phoenix: write the rules and a board",
+      package: package(),
+      docs: docs(),
+      source_url: @source_url
     ]
   end
 
-  # Configuration for the OTP application.
-  #
-  # Type `mix help compile.app` for more information.
+  # Run "mix help compile.app" to learn about applications.
   def application do
     [
       mod: {Caissa.Application, []},
-      extra_applications: [:logger, :runtime_tools]
+      # ExUnit is only used by Caissa.GameConformance, in the tests of games
+      extra_applications: [:logger, ex_unit: :optional]
     ]
   end
 
   def cli do
-    [
-      preferred_envs: [precommit: :test]
-    ]
+    [preferred_envs: [precommit: :test]]
   end
 
-  # Specifies which paths to compile per environment.
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_), do: ["lib"]
 
-  # Specifies your project dependencies.
-  #
-  # Type `mix help deps` for examples and options.
   defp deps do
     [
       {:phoenix, "~> 1.8.18"},
       {:phoenix_html, "~> 4.1"},
-      {:phoenix_live_reload, "~> 1.2", only: :dev},
       {:phoenix_live_view, "~> 1.2.0"},
-      {:lazy_html, ">= 0.1.0", only: :test},
-      {:phoenix_live_dashboard, "~> 0.9.1"},
-      {:esbuild, "~> 0.10", runtime: Mix.env() == :dev},
-      {:tailwind, "~> 0.5", runtime: Mix.env() == :dev},
-      {:heroicons,
-       github: "tailwindlabs/heroicons",
-       tag: "v2.2.0",
-       sparse: "optimized",
-       app: false,
-       compile: false,
-       depth: 1},
-      {:daisyui,
-       github: "saadeghi/daisyui",
-       tag: "v5.8.3",
-       sparse: "packages/bundle",
-       app: false,
-       compile: false,
-       depth: 1},
-      {:req, "~> 0.5"},
-      {:telemetry_metrics, "~> 1.0"},
-      {:telemetry_poller, "~> 1.0"},
+      {:phoenix_pubsub, "~> 2.1"},
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.2"},
-      {:dns_cluster, "~> 0.3.1"},
-      {:bandit, "~> 1.5"}
+      {:bandit, "~> 1.5", only: :test},
+      {:lazy_html, ">= 0.1.0", only: :test},
+      {:ex_doc, "~> 0.38", only: :dev, runtime: false}
     ]
   end
 
-  # Aliases are shortcuts or tasks specific to the current project.
-  # For example, to install project dependencies and perform other setup tasks, run:
-  #
-  #     $ mix setup
-  #
-  # See the documentation for `Mix` for more info on aliases.
+  # The app in server/ has its own setup and precommit
   defp aliases do
     [
-      setup: ["deps.get", "assets.setup", "assets.build"],
-      "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
-      "assets.build": ["compile", "tailwind caissa", "esbuild caissa"],
-      "assets.deploy": [
-        "tailwind caissa --minify",
-        "esbuild caissa --minify",
-        "phx.digest"
-      ],
-      precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]
+      setup: ["deps.get", "cmd --cd server mix setup"],
+      precommit: [
+        "compile --warnings-as-errors",
+        "deps.unlock --unused",
+        "format",
+        "test",
+        "cmd --cd server mix precommit"
+      ]
+    ]
+  end
+
+  defp package do
+    [
+      licenses: ["MIT"],
+      links: %{"GitHub" => @source_url},
+      files: ~w(lib priv assets/js package.json mix.exs .formatter.exs README.md LICENSE)
+    ]
+  end
+
+  defp docs do
+    [
+      main: "readme",
+      extras: [
+        "README.md": [title: "Caissa"],
+        "docs/tutorial.md": [],
+        "docs/installation.md": [],
+        "docs/adding_a_game.md": [],
+        "docs/external_frontend.md": [],
+        "docs/deploy_flyio.md": [],
+        "docs/architecture.md": []
+      ]
     ]
   end
 end

@@ -1,65 +1,23 @@
-# This file is responsible for configuring your application
-# and its dependencies with the aid of the Config module.
-#
-# This configuration file is loaded before any dependency and
-# is restricted to this project.
-
-# General application configuration
+# Only used to work on Caissa itself. Apps that use the library have their own config, and
+# never load this file.
 import Config
 
-config :caissa,
-  generators: [timestamp_type: :utc_datetime],
-  # Secure by default: allow same-origin only unless overridden in dev.exs or CAISSA_ALLOWED_ORIGINS
-  allowed_origins: []
-
-# Configure the endpoint
-config :caissa, CaissaWeb.Endpoint,
-  url: [host: "localhost"],
-  adapter: Bandit.PhoenixAdapter,
-  render_errors: [
-    formats: [html: CaissaWeb.ErrorHTML, json: CaissaWeb.ErrorJSON],
-    layout: false
-  ],
-  pubsub_server: Caissa.PubSub,
-  live_view: [signing_salt: "atrbTUEN"]
-
-# Configure LiveView
-config :phoenix_live_view,
-  # the attribute set on all root tags. Used for Phoenix.LiveView.ColocatedCSS.
-  root_tag_attribute: "phx-r"
-
-# Configure esbuild (the version is required)
-config :esbuild,
-  version: "0.25.4",
-  caissa: [
-    args:
-      ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
-    cd: Path.expand("../assets", __DIR__),
-    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
-  ]
-
-# Configure tailwind (the version is required)
-config :tailwind,
-  version: "4.3.3",
-  caissa: [
-    args: ~w(
-      --input=assets/css/app.css
-      --output=priv/static/assets/css/app.css
-    ),
-    cd: Path.expand("..", __DIR__),
-    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
-  ]
-
-# Configure Elixir's Logger
-config :logger, :default_formatter,
-  format: "$time $metadata[$level] $message\n",
-  metadata: [:request_id]
-
-# Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
-import_config "games.exs"
+if config_env() == :test do
+  config :caissa, CaissaWeb.TestEndpoint,
+    adapter: Bandit.PhoenixAdapter,
+    http: [ip: {127, 0, 0, 1}, port: 4002],
+    secret_key_base: String.duplicate("test", 16),
+    live_view: [signing_salt: "test-salt"],
+    pubsub_server: Caissa.PubSub,
+    server: false
 
-# Import environment specific config. This must remain at the bottom
-# of this file so it overrides the configuration defined above.
-import_config "#{config_env()}.exs"
+  # Bots act without a pause
+  config :caissa, :bot_delay_ms, 0
+
+  config :logger, level: :warning
+  config :phoenix, :plug_init_mode, :runtime
+  config :phoenix_live_view, enable_expensive_runtime_checks: true
+  config :phoenix, sort_verified_routes_query_params: true
+end

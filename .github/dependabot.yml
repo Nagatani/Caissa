@@ -2,7 +2,9 @@ version: 2
 updates:
   # Elixir / Hex dependencies (mix.exs, mix.lock)
   - package-ecosystem: "mix"
-    directory: "/"
+    directories:
+      - "/"
+      - "/server"
     schedule:
       interval: "weekly"
       day: "monday"

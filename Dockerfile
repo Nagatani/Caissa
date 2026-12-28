@@ -34,22 +34,28 @@ RUN mix local.hex --force && \
 # set build ENV
 ENV MIX_ENV="prod"
 
+# The app in server/ uses the library at the root
+WORKDIR /app/server
+
 # install mix dependencies
-COPY mix.exs mix.lock ./
+COPY mix.exs /app/
+COPY server/mix.exs server/mix.lock ./
 RUN mix deps.get --only $MIX_ENV
 RUN mkdir config
 
 # copy compile-time config files before we compile dependencies
 # to ensure any relevant config change will trigger the dependencies
 # to be re-compiled.
-COPY config/config.exs config/games.exs config/${MIX_ENV}.exs config/
-RUN mix deps.compile
+COPY server/config/config.exs server/config/${MIX_ENV}.exs config/
+RUN mix deps.compile --skip-local-deps
 
-COPY priv priv
+COPY lib /app/lib
+COPY priv /app/priv
+COPY assets /app/assets
 
-COPY lib lib
-
-COPY assets assets
+COPY server/priv priv
+COPY server/lib lib
+COPY server/assets assets
 
 # Compile the project first (generates phoenix-colocated JS/CSS for LiveView 1.2+)
 RUN mix compile
@@ -58,9 +64,9 @@ RUN mix compile
 RUN mix assets.deploy
 
 # Changes to config/runtime.exs don't require recompiling the code
-COPY config/runtime.exs config/
+COPY server/config/runtime.exs config/
 
-COPY rel rel
+COPY server/rel rel
 RUN mix release
 
 # start a new build stage so that the final image will only contain
@@ -85,7 +91,7 @@ RUN chown nobody /app
 ENV MIX_ENV="prod"
 
 # Only copy the final release from the build stage
-COPY --from=builder --chown=nobody:root /app/_build/${MIX_ENV}/rel/caissa ./
+COPY --from=builder --chown=nobody:root /app/server/_build/${MIX_ENV}/rel/caissa_server ./
 
 USER nobody
 

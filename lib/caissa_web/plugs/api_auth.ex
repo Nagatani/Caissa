@@ -2,7 +2,7 @@ defmodule CaissaWeb.Plugs.ApiAuth do
   @moduledoc """
   Optional API key authentication plug for Caissa's REST JSON API.
 
-  Configured via `:caissa, :api_key` (or `CAISSA_API_KEY` env var in `config/runtime.exs`).
+  Configured via `:caissa, :api_key`.
 
     * When `nil` or empty (default): passes through without requiring a key.
     * When configured: requires `Authorization: Bearer <key>` or `x-api-key: <key>`

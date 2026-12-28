@@ -1,11 +1,13 @@
 # Keep the Docker build context clean and fast
 .git
 .gitignore
-_build
-deps
+**/_build
+**/deps
 docs
 examples
-test
+**/test
+**/priv/static/assets
+**/priv/static/cache_manifest.json
 *.md
 fly.toml
 erl_crash.dump

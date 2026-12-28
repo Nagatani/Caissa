@@ -33,7 +33,7 @@ defmodule CaissaWeb.Plugs.RateLimit do
     if limit == :infinity do
       conn
     else
-      client_ip = ClientIP.get(conn)
+      client_ip = ClientIP.resolve(conn)
 
       case RateLimiter.check_rate(scope, client_ip, limit, window_ms) do
         {:allow, _count} ->

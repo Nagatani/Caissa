@@ -1,57 +1,78 @@
 defmodule CaissaWeb.Router do
-  use CaissaWeb, :router
+  @moduledoc """
+  Routes to add to the router of your app:
 
-  pipeline :browser do
-    plug :accepts, ["html"]
-    plug :fetch_session
-    plug :fetch_live_flash
-    plug :put_root_layout, html: {CaissaWeb.Layouts, :root}
-    plug :protect_from_forgery
-    plug :put_secure_browser_headers
+      import CaissaWeb.Router
+
+      scope "/" do
+        pipe_through :browser
+
+        caissa_live "/games"
+      end
+
+      # Only for external clients, see docs/external_frontend.md
+      caissa_api "/api"
+  """
+
+  @doc """
+  Adds the lobby at `path` and the rooms below it.
+
+  Must go through your `:browser` pipeline.
+
+  ## Options
+
+    * `:title` - the name shown in the header (default: `"Caissa"`)
+    * `:layout` - a layout of your app as `{MyAppWeb.Layouts, :games}`, which replaces the
+      header and flash messages of Caissa. It gets `@inner_content` and `@flash`
+    * `:on_mount` - `on_mount` hooks to run, for example to require a login
+    * `:as` - name of the `live_session`, needed to mount Caissa more than once
+      (default: `:caissa`)
+  """
+  defmacro caissa_live(path, opts \\ []) do
+    # Hooks and layouts are only used at runtime, so do not recompile the router with them
+    opts =
+      if Macro.quoted_literal?(opts),
+        do: Macro.prewalk(opts, &expand_alias(&1, __CALLER__)),
+        else: opts
+
+    quote bind_quoted: [path: path, opts: opts] do
+      base = Phoenix.Router.scoped_path(__MODULE__, path)
+      {name, session_opts} = CaissaWeb.Mount.live_session_options(base, opts)
+
+      scope path, alias: false, as: false do
+        import Phoenix.LiveView.Router, only: [live: 3, live_session: 3]
+
+        live_session name, session_opts do
+          live "/", CaissaWeb.LobbyLive, :index
+          live "/rooms/:id", CaissaWeb.RoomLive, :show
+        end
+      end
+    end
   end
 
-  pipeline :api do
-    plug CaissaWeb.Plugs.CORS
-    # Before ApiAuth, so failed API key attempts are limited too
-    plug CaissaWeb.Plugs.RateLimit, scope: :api, limit: 60, window_ms: 60_000
-    plug CaissaWeb.Plugs.ApiAuth
-    plug :accepts, ["json"]
+  defp expand_alias({:__aliases__, _, _} = alias, env) do
+    Macro.expand(alias, %{env | function: {:caissa_live, 2}})
   end
 
-  scope "/", CaissaWeb do
-    pipe_through :browser
+  defp expand_alias(other, _env), do: other
 
-    live "/", LobbyLive, :index
-    live "/rooms/:id", RoomLive, :show
-  end
+  @doc """
+  Adds the JSON API at `path`.
 
-  scope "/", CaissaWeb do
-    get "/health", HealthController, :index
-  end
+  It checks the origin, limits requests per IP address and checks the API key by itself, so
+  it needs no pipeline. Clients also need `CaissaWeb.Endpoint.caissa_socket/1`.
+  """
+  defmacro caissa_api(path) do
+    quote bind_quoted: [path: path] do
+      scope path, alias: false, as: false do
+        pipe_through CaissaWeb.Plugs.API
 
-  scope "/api", CaissaWeb.Api do
-    pipe_through :api
-
-    get "/games", GameController, :index
-    get "/rooms", RoomController, :index
-    post "/rooms", RoomController, :create
-    get "/rooms/:id", RoomController, :show
-    options "/*path", RoomController, :index
-  end
-
-  # Enable LiveDashboard in development
-  if Application.compile_env(:caissa, :dev_routes) do
-    # If you want to use the LiveDashboard in production, you should put
-    # it behind authentication and allow only admins to access it.
-    # If your application does not have an admins-only section yet,
-    # you can use Plug.BasicAuth to set up some basic authentication
-    # as long as you are also using SSL (which you should anyway).
-    import Phoenix.LiveDashboard.Router
-
-    scope "/dev" do
-      pipe_through :browser
-
-      live_dashboard "/dashboard", metrics: CaissaWeb.Telemetry
+        get "/games", CaissaWeb.API.GameController, :index
+        get "/rooms", CaissaWeb.API.RoomController, :index
+        post "/rooms", CaissaWeb.API.RoomController, :create
+        get "/rooms/:id", CaissaWeb.API.RoomController, :show
+        options "/*path", CaissaWeb.API.RoomController, :index
+      end
     end
   end
 end

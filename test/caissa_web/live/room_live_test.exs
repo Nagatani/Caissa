@@ -65,14 +65,14 @@ defmodule CaissaWeb.RoomLiveTest do
 
   defp reload(conn, room_id, token) do
     conn
-    |> put_connect_params(%{"seats" => %{room_id => token}})
+    |> put_connect_params(%{"caissa_seats" => %{room_id => token}})
     |> live(~p"/rooms/#{room_id}")
   end
 
   test "reloading returns to the same seat instead of taking a second one", %{conn: conn} do
     room_id = setup_room()
     {:ok, view1, _html} = live(conn, ~p"/rooms/#{room_id}?name=Alice")
-    assert_push_event(view1, "seat", %{room_id: ^room_id, token: token})
+    assert_push_event(view1, "caissa:seat", %{room_id: ^room_id, token: token})
     GenServer.stop(view1.pid)
 
     {:ok, view1, _html} = reload(build_conn(), room_id, token)
@@ -87,7 +87,7 @@ defmodule CaissaWeb.RoomLiveTest do
 
   test "a seat token from another room is not accepted", %{conn: conn} do
     room_id = setup_room()
-    token = CaissaWeb.Seat.sign("OTHER", "p1")
+    token = CaissaWeb.Seat.sign(@endpoint, "OTHER", "p1")
     {:ok, _} = Manager.join_room(room_id, %{id: "p1", name: "Alice"})
     {:ok, _} = Manager.join_room(room_id, %{id: "p2", name: "Bob"})
 

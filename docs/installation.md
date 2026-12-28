@@ -1,0 +1,73 @@
+# 組み込みの詳細
+
+Caissa は、Phoenix のアプリに組み込むライブラリです。初めての場合は [はじめてのゲーム作り](tutorial.md) を読んでください。ここでは、組み込みで変わる箇所と、設定の一覧を説明します。
+
+- 必要なもの: Elixir 1.17 以上、Phoenix 1.8、Tailwind CSS 4（`mix phx.new` の標準構成）
+- データベースは不要です。部屋はメモリ上にあり、サーバーを止めると消えます
+
+## `mix caissa.install` が行うこと
+
+`mix.exs` に `{:caissa, github: "Nagatani/Caissa"}` を足して `mix deps.get` を実行したあと、`mix caissa.install` を実行します。ロビーの場所は `--path /play` のように変えられます（既定は `/games`）。
+
+変更するのは次の6か所です。形が違っていて編集できないファイルは触らずに、足す内容を表示します。手作業で組み込む場合も、同じ変更をしてください。
+
+| ファイル | 変更 |
+| --- | --- |
+| `lib/<アプリ>_web/router.ex` | `import CaissaWeb.Router` と、`:browser` を通した `caissa_live "/games"` |
+| `assets/js/app.js` | `import * as caissa from "caissa"` と、`LiveSocket` の `params: () => ({_csrf_token: csrfToken, ...caissa.params()})`、`hooks: {...colocatedHooks, ...caissa.hooks}` |
+| `assets/css/app.css` | `@source "../../deps/caissa/lib";` と `@source "../../lib/my_games";` |
+| `config/config.exs` | ゲームの一覧 `config :caissa, :games, [...]` |
+| `.formatter.exs` | `import_deps` に `:caissa` |
+| `config/runtime.exs` または `config/dev.exs` | 盤面を保存したときに、ブラウザを更新する設定 |
+
+## ページのオプション
+
+```elixir
+caissa_live "/games",
+  title: "Arcade",
+  layout: {ArcadeWeb.Layouts, :games},
+  on_mount: {ArcadeWeb.UserAuth, :require_authenticated}
+```
+
+| オプション | 内容 |
+| --- | --- |
+| `:title` | 見出しに出す名前 |
+| `:layout` | Caissa の見出しの代わりに使う、自分のアプリのレイアウト。`@inner_content` と `@flash` を受け取る |
+| `:on_mount` | ログインの確認など、ページを開くときに実行する処理 |
+| `:as` | `live_session` の名前。2か所以上に組み込むときに指定する |
+
+## 外部のクライアントから使う
+
+ブラウザの画面だけを使うなら不要です。JSON の API と WebSocket を公開するには、ルーターとエンドポイントに足します。通信の内容は [外部フロントエンド連携ガイド](external_frontend.md) を参照してください。
+
+```elixir
+# lib/arcade_web/router.ex （scope の外）
+caissa_api "/api"
+```
+
+```elixir
+# lib/arcade_web/endpoint.ex （use Phoenix.Endpoint の下）
+import CaissaWeb.Endpoint
+
+caissa_socket "/socket"
+```
+
+## 設定
+
+すべて省略できます。`:games` 以外は `config/runtime.exs` でも設定できます。
+
+| 設定（`config :caissa, ...`） | 既定 | 内容 |
+| --- | --- | --- |
+| `games: [モジュール]` | 同梱の6ゲーム | ロビーに出すゲーム。先頭が最初に選ばれる |
+| `max_rooms: 数` | 500 | 同時に開ける部屋の数 |
+| `max_rooms_per_owner: 数` | 20 | 1つの IP アドレスが同時に開ける部屋の数 |
+| `room_create_limit: [limit: 数]` | 20 | 1つの IP アドレスが1分間に作れる部屋の数 |
+| `client_ip_header: "x-forwarded-for"` | なし（Fly.io では自動） | プロキシが接続元の IP アドレスを入れるヘッダー |
+| `bot_delay_ms: ミリ秒` | 700 | ボットが考えているように見せる時間 |
+| `allowed_origins: [オリジン]` | `[]`（同じオリジンのみ） | API と WebSocket を使える別サイト |
+| `api_key: 文字列` | なし | API と WebSocket に必要な鍵 |
+| `api_rate_limit: [limit: 数]` | 60 | 1つの IP アドレスが1分間に API を呼べる回数 |
+
+**プロキシの後ろで動かす場合**は `client_ip_header` を必ず設定してください。設定しないと全員が同じ接続元に見え、部屋を作れる数の上限を全員で分け合うことになります。プロキシ自身が必ず書き込むヘッダーだけを指定してください。それ以外は、利用者が偽装できます。
+
+**サーバーは1台で動かしてください。** 部屋は、それを作ったサーバーのメモリにだけあります。

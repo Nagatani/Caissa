@@ -10,7 +10,7 @@ defmodule CaissaWeb.ChannelCase do
       import Phoenix.ChannelTest
       import CaissaWeb.ChannelCase
 
-      @endpoint CaissaWeb.Endpoint
+      @endpoint CaissaWeb.TestEndpoint
     end
   end
 

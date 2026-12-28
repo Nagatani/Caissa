@@ -1,0 +1,5 @@
+{
+  "name": "caissa",
+  "description": "Client side of Caissa, bundled by the Phoenix app that uses it",
+  "main": "./assets/js/caissa.js"
+}
