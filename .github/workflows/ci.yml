@@ -139,7 +139,7 @@ jobs:
 
       # Build first, so little time passes between the last check and the restart
       - name: Build the image
-        run: flyctl deploy --remote-only --build-only --push --image-label "$GITHUB_SHA"
+        run: flyctl deploy --remote-only --build-only --push --image-label "deployment-$GITHUB_SHA"
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
@@ -151,6 +151,6 @@ jobs:
       - name: Deploy
         run: |
           app=$(sed -n "s/^app = '\(.*\)'/\1/p" fly.toml)
-          flyctl deploy --image "registry.fly.io/$app:$GITHUB_SHA"
+          flyctl deploy --image "registry.fly.io/$app:deployment-$GITHUB_SHA"
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
