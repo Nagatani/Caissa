@@ -1,0 +1,108 @@
+@import "../letforge/theme/tokens.css";
+
+/* Light and dark are chosen in data-mode, because Letforge uses data-theme for its themes */
+[data-mode="light"] .caissa,
+[data-mode="light"]:root:has(.caissa-app) {
+  color-scheme: light;
+}
+
+[data-mode="dark"] .caissa,
+[data-mode="dark"]:root:has(.caissa-app) {
+  color-scheme: dark;
+}
+
+/* Caissa in the colours, font and shapes of the Letforge theme */
+[data-look="letforge"] .caissa {
+  --caissa-bg: var(--tl-bg);
+  --caissa-surface: var(--tl-surface);
+  --caissa-sunken: var(--tl-surface-sunken);
+  --caissa-border: var(--tl-border);
+  --caissa-border-strong: var(--tl-border-strong);
+  --caissa-text: var(--tl-text);
+  --caissa-muted: var(--tl-text-muted);
+  --caissa-accent: var(--tl-accent);
+  --caissa-on-accent: var(--tl-on-accent);
+  --caissa-accent-text: var(--tl-accent-text);
+  --caissa-success-text: var(--tl-success-text);
+  --caissa-danger-text: var(--tl-danger-text);
+  --caissa-font: var(--tl-font);
+  --caissa-radius: var(--tl-radius-md);
+  --caissa-shadow: var(--tl-shadow-sm);
+
+  --tone: var(--tl-text-muted);
+  --tone-text: var(--tl-text);
+
+  & [data-tone="accent"] {
+    --tone: var(--tl-accent);
+    --tone-text: var(--tl-accent-text);
+  }
+
+  & [data-tone="success"] {
+    --tone: var(--tl-success);
+    --tone-text: var(--tl-success-text);
+  }
+
+  & [data-tone="warning"] {
+    --tone: var(--tl-warning);
+    --tone-text: var(--tl-warning-text);
+  }
+
+  & [data-tone="danger"] {
+    --tone: var(--tl-danger);
+    --tone-text: var(--tl-danger-text);
+  }
+
+  & [data-tone="info"] {
+    --tone: var(--tl-info);
+    --tone-text: var(--tl-info-text);
+  }
+}
+
+/* The settings in the corner of every page */
+.look-button,
+.look {
+  position: fixed;
+  inset: auto 1rem 1rem auto;
+  box-sizing: border-box;
+  border: var(--tl-border-width) solid var(--tl-border-strong);
+  border-radius: var(--tl-radius-lg);
+  background: var(--tl-surface-raised);
+  color: var(--tl-text);
+  box-shadow: var(--tl-shadow-md);
+  font-family: var(--tl-font);
+}
+
+.look-button {
+  z-index: 20;
+  padding: 0.5rem 0.875rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--tl-focus);
+    outline-offset: 2px;
+  }
+}
+
+.look {
+  inset-block-end: 4rem;
+  inline-size: min(20rem, 100vw - 2rem);
+  margin: 0;
+  padding: 1.25rem;
+
+  &:popover-open {
+    display: grid;
+    gap: 1rem;
+  }
+}
+
+/* Its inner element only stretches in a grid */
+#look-mode {
+  display: grid;
+}
+
+/* Room for the button below the last card */
+.caissa-app {
+  padding-block-end: 3.5rem;
+}

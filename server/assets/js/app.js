@@ -4,6 +4,8 @@ import "phoenix_html"
 import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import * as caissa from "caissa"
+import "../css/app.css"
+import {letforge} from "./look"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 
@@ -21,6 +23,7 @@ liveSocket.connect()
 // >> liveSocket.enableLatencySim(1000)  // enabled for duration of browser session
 // >> liveSocket.disableLatencySim()
 window.liveSocket = liveSocket
+window.letforge = letforge
 
 // The lines below enable quality of life phoenix_live_reload
 // development features:

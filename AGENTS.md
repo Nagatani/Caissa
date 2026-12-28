@@ -25,6 +25,7 @@ This is a web application written using the Phoenix web framework.
 - The styles of a board are in `board.css` next to `board.ex` and only apply to that board, so short names are fine
 - Take colours from the `--caissa-*` properties, or give both schemes with `light-dark()`
 - `CaissaWeb.Stylesheet` serves the CSS. The app using Caissa must not need any CSS tools
+- `server/assets/letforge` is copied from Letforge by its CLI. Do not edit it, and do not use Letforge in the library itself. See `docs/letforge.md`
 - JS is bundled by esbuild from `app.js`. **Never write inline `<script>` tags within templates**
 
 ### UI/UX & design guidelines

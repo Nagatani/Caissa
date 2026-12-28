@@ -33,7 +33,10 @@ defmodule CaissaWeb.RoomLiveTest do
     assert has_element?(spectator_view, "#spectator-badge")
 
     # Play winning sequence for Player 1 (X): 0, 1, 2
+    assert_push_event(view1, "caissa:turn", %{})
     view1 |> element("#cell-0") |> render_click()
+    assert_push_event(view2, "caissa:turn", %{})
+    refute_push_event(spectator_view, "caissa:turn", %{}, 10)
     assert has_element?(view2, "#cell-0", "×")
     assert has_element?(spectator_view, "#cell-0", "×")
 
@@ -43,6 +46,10 @@ defmodule CaissaWeb.RoomLiveTest do
     view1 |> element("#cell-1") |> render_click()
     view2 |> element("#cell-4") |> render_click()
     view1 |> element("#cell-2") |> render_click()
+
+    assert_push_event(view1, "caissa:finished", %{result: "win"})
+    assert_push_event(view2, "caissa:finished", %{result: "lose"})
+    assert_push_event(spectator_view, "caissa:finished", %{result: "over"})
 
     # Both players see victory and reset button
     assert has_element?(view1, "#reset-room-btn")

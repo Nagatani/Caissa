@@ -1,0 +1,68 @@
+{
+  "dir": "assets/letforge",
+  "format": "wc",
+  "preset": "minimal",
+  "components": {
+    "select": {
+      "wired": true
+    },
+    "switch": {
+      "wired": true
+    },
+    "segmented-control": {
+      "wired": true
+    }
+  },
+  "sound": true,
+  "icons": [],
+  "iconSets": false,
+  "files": {
+    "index.ts": "a16038d6831012cb",
+    "kit/core/controller.ts": "968f0addc0621dd3",
+    "kit/core/dispatcher.ts": "ca089376180b5665",
+    "kit/core/engine.ts": "0212573661bbadad",
+    "kit/core/events.ts": "b58c7e4a1c28d9a0",
+    "kit/core/icons.ts": "7c6b4221a18dc372",
+    "kit/core/index.ts": "4624459b91b1706b",
+    "kit/core/presets.ts": "d231375789c023fa",
+    "kit/elements/connect-icons.ts": "77f5afa28dcc457d",
+    "kit/elements/connect-sounds.ts": "907f0cc2a0b35f4b",
+    "kit/elements/draw-icon.ts": "523b51727df0803c",
+    "kit/elements/index.ts": "6ba24e7a11b58361",
+    "kit/elements/lf-icon.ts": "1998d5a180f9feb9",
+    "kit/elements/ui-icons.ts": "3445c300ac381ad1",
+    "sound-engine/catalog.ts": "2c5b4e69f7c77214",
+    "sound-engine/engine.ts": "8c68473f4b7c5717",
+    "sound-engine/index.ts": "52caf21450f4da16",
+    "sound-engine/levels.ts": "da817f2169a192b4",
+    "sound-engine/params.ts": "9e0066b6597a435a",
+    "sound-engine/preset.ts": "b0b84e1f351566d5",
+    "sound-engine/render.ts": "1ab46eae0e28a865",
+    "sound-engine/resolve.ts": "23c38d5c6b745c28",
+    "sound-engine/synth.ts": "a375d7c3e3043ca0",
+    "sound-engine/themes/crystal.ts": "f1578eb6330e145b",
+    "sound-engine/themes/cyberpunk.ts": "5131d8b61a8f2df0",
+    "sound-engine/themes/dream.ts": "818e95e1c1b1d523",
+    "sound-engine/themes/felt.ts": "3cf955bc6d679004",
+    "sound-engine/themes/index.ts": "e9c4e858332731ae",
+    "sound-engine/themes/mechanical.ts": "37fad27147355a85",
+    "sound-engine/themes/modern.ts": "3342d0fa75562809",
+    "sound-engine/themes/organic.ts": "fd6d15b82eec8c51",
+    "sound-engine/themes/retro.ts": "1fd3b60b5ae55e6d",
+    "sound-engine/themes/vintage.ts": "9d44603c8056654c",
+    "sound-engine/themes/wa.ts": "4086f40b90f6db78",
+    "sound-engine/types.ts": "1e200e2358bf2872",
+    "sound-engine/wav.ts": "8561001532fc5a65",
+    "theme/base.css": "68bc93a86dd6c1b8",
+    "theme/tokens.css": "5f79fd6be88ebad0",
+    "web-components/lib/field.ts": "c38d1b7a7cac76ea",
+    "web-components/lib/floating.ts": "b86fdc7d8ea99f95",
+    "web-components/lib/options.ts": "90bb990ce3eb5c26",
+    "web-components/lib/position.ts": "b1ab729eb1f9a119",
+    "web-components/lib/render.ts": "018d08a05b7ea2f7",
+    "web-components/tl-base.ts": "ed70e124e83f34fe",
+    "web-components/tl-segmented-control.ts": "693de36abca20c8e",
+    "web-components/tl-select.ts": "a49a745661477063",
+    "web-components/tl-switch.ts": "959c9dd645bf4462"
+  }
+}

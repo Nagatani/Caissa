@@ -1,0 +1,73 @@
+/*
+ * 素の HTML に、既定の書体・文字サイズ・行間を付ける（任意）。tokens.css の後、部品より先に読み込む。
+ *
+ * - 部品はこのファイルがなくても同じ見た目になる。
+ * - いちばん弱いレイヤーに置いてあるので、部品にも、普通に書いた CSS にも負ける。
+ * - 記事のように余白まで整えたい範囲は、Prose（<tl-prose>）で囲む。
+ */
+@layer trellislet.base {
+  :where(html) {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  :where(body) {
+    margin: 0;
+    background: var(--tl-bg);
+    color: var(--tl-text);
+    font-family: var(--tl-font);
+    font-size: var(--tl-text-body);
+    line-height: var(--tl-leading-loose);
+    overflow-wrap: break-word;
+  }
+
+  :where(h1, h2, h3, h4, h5, h6) {
+    font-family: var(--tl-font-heading);
+    font-weight: var(--tl-weight-bold);
+    letter-spacing: var(--tl-heading-tracking);
+    line-height: var(--tl-leading-snug);
+    text-wrap: balance;
+  }
+
+  :where(h1) {
+    font-size: var(--tl-text-3xl);
+  }
+
+  :where(h2) {
+    font-size: var(--tl-text-2xl);
+  }
+
+  :where(h3) {
+    font-size: var(--tl-text-xl);
+  }
+
+  :where(h4) {
+    font-size: var(--tl-text-lg);
+  }
+
+  :where(h5, h6, small) {
+    font-size: var(--tl-text-md);
+  }
+
+  :where(code, kbd, pre, samp) {
+    font-family: var(--tl-font-mono);
+    font-size: 0.9em;
+  }
+
+  :where(pre code) {
+    font-size: inherit;
+  }
+
+  :where(a) {
+    text-underline-offset: 0.2em;
+  }
+
+  :where(mark) {
+    background: var(--tl-marker);
+    color: var(--tl-text);
+  }
+
+  :where(rt) {
+    font-size: 0.5em;
+  }
+}

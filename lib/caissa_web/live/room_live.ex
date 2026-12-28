@@ -61,10 +61,39 @@ defmodule CaissaWeb.RoomLive do
     can_act? = viewer in Games.active_players(snapshot)
 
     socket
+    |> push_changes(snapshot, viewer, can_act?)
     |> assign(:room, Games.view(snapshot, viewer))
     |> assign(:can_act?, can_act?)
     |> assign(:ui, if(can_act?, do: socket.assigns.ui, else: %{}))
   end
+
+  # Browser events for sounds and notifications, see docs/installation.md. There are none for
+  # what is already on the page when it opens
+  defp push_changes(%{assigns: %{room: room} = assigns} = socket, snapshot, viewer, can_act?) do
+    cond do
+      room.status == :playing and snapshot.status == :finished ->
+        push_event(socket, "caissa:finished", %{result: result_for(snapshot.game_result, viewer)})
+
+      can_act? and not assigns.can_act? ->
+        push_event(socket, "caissa:turn", %{})
+
+      true ->
+        socket
+    end
+  end
+
+  defp push_changes(socket, _snapshot, _viewer, _can_act?), do: socket
+
+  defp result_for(:draw, _viewer), do: "draw"
+  defp result_for({:finished, %{rankings: [_everyone]}}, _viewer), do: "draw"
+  defp result_for({:winner, viewer}, viewer), do: "win"
+
+  defp result_for({:finished, %{rankings: [first | _]}}, viewer) when is_binary(viewer),
+    do: if(viewer in first, do: "win", else: "lose")
+
+  defp result_for({:winner, _winner_id}, viewer) when is_binary(viewer), do: "lose"
+  # Aborted, or watched by a spectator
+  defp result_for(_result, _viewer), do: "over"
 
   # Tokens are kept per browser tab (see assets/js/caissa.js), so a reload returns to the
   # same seat while a second tab still joins as another player

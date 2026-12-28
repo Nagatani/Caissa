@@ -65,6 +65,23 @@ Caissa の CSS は、`caissa_live` のパスの下（`/games/caissa-css/`）か�
 
 `light-dark(明るいとき, 暗いとき)` の1つの式で、両方の配色を指定できます。配色はブラウザの設定に従い、`<html data-theme="light">` か `"dark"` があればそちらを優先します。
 
+## 効果音や通知を付ける
+
+部屋の画面は、次のイベントを `window` に送ります。音や通知は、アプリの `app.js` で自由に付けられます。
+
+| イベント | 送られるとき | `event.detail` |
+| --- | --- | --- |
+| `phx:caissa:turn` | 自分が操作できるようになった | `{}` |
+| `phx:caissa:finished` | 対局が終わった | `{result: "win"}`、`"lose"`、`"draw"`、`"over"`（観戦中、または勝敗がつかずに終わったとき） |
+
+```javascript
+window.addEventListener("phx:caissa:turn", () => new Audio("/sounds/turn.mp3").play())
+```
+
+v0.2.0 より後の版で使えます。ページを開いた時点の状態では送られません。ブラウザは、そのページで一度も操作していない人には音を鳴らしません。
+
+[Letforge](letforge.md) を使うと、テーマと効果音をまとめて付けられます。
+
 ## 外部のクライアントから使う
 
 ブラウザの画面だけを使うなら不要です。JSON の API と WebSocket を公開するには、ルーターとエンドポイントに足します。通信の内容は [外部フロントエンド連携ガイド](external_frontend.md) を参照してください。
