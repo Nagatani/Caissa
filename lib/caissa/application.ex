@@ -20,6 +20,11 @@ defmodule Caissa.Application do
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: Caissa.Supervisor]
-    Supervisor.start_link(children, opts)
+
+    with {:ok, pid} <- Supervisor.start_link(children, opts) do
+      # Before the endpoint starts, so returning players find their room
+      Caissa.Room.Store.restore_all()
+      {:ok, pid}
+    end
   end
 end

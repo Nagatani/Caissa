@@ -72,6 +72,11 @@ if client_ip_header != "" do
   config :caissa, :client_ip_header, String.downcase(client_ip_header)
 end
 
+# A directory that outlives the server, such as a volume. Rooms are saved there and go on
+# after a restart.
+rooms_dir = String.trim(System.get_env("CAISSA_ROOMS_DIR", ""))
+if rooms_dir != "", do: config(:caissa, :rooms_dir, rooms_dir)
+
 if api_key_env = System.get_env("CAISSA_API_KEY") do
   trimmed = String.trim(api_key_env)
   if trimmed != "", do: config(:caissa, :api_key, trimmed)
