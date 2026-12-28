@@ -2,10 +2,11 @@
 
 ## Supported Versions
 
-セキュリティアップデートは `main` ブランチの最新バージョンのみを対象としています。
+セキュリティアップデートは 最新のリリースと `main` ブランチのみを対象としています。
 
 | Branch / Version | Supported |
 | --- | --- |
+| 最新のリリース | :white_check_mark: |
 | `main` (latest) | :white_check_mark: |
 
 ## Reporting a Vulnerability

@@ -15,7 +15,7 @@ mix phx.new arcade --no-ecto --no-mailer
 cd arcade
 ```
 
-`mix.exs` の `deps` の一覧に `{:caissa, github: "Nagatani/Caissa"},` を足し、組み込みます。
+`mix.exs` の `deps` の一覧に `{:caissa, github: "Nagatani/Caissa", tag: "v0.1.0"},` を足し、組み込みます。
 
 ```bash
 mix deps.get
@@ -66,6 +66,8 @@ mix setup                       # 両方の準備
 (cd server && mix phx.server)   # http://localhost:4000
 mix precommit                   # 両方の書式・警告・テストを確認
 ```
+
+新しい版を出すときは、`mix.exs` の `@version` と、文書にある `tag:` の版を同じ番号に変えて `main` にマージし、そのコミットに `v0.2.0` のようなタグを付けて [リリース](https://github.com/Nagatani/Caissa/releases) を作ります。公開したタグは付け替えません。
 
 ---
 

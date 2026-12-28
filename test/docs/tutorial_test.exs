@@ -52,6 +52,14 @@ defmodule Caissa.Docs.TutorialTest do
     Code.format_string!(source, plugins: [Phoenix.LiveView.HTMLFormatter], sigils: [])
   end
 
+  test "the documents install the current version" do
+    version = Mix.Project.config()[:version]
+
+    for file <- ["README.md", "docs/tutorial.md", "docs/installation.md"] do
+      assert File.read!(file) =~ ~s({:caissa, github: "Nagatani/Caissa", tag: "v#{version}"})
+    end
+  end
+
   test "links to files in the repository exist" do
     for [_, path] <- Regex.scan(~r/\]\((?!http)([^)]+)\)/, tutorial()) do
       assert File.exists?(Path.expand(path, "docs")), "#{path} does not exist"
