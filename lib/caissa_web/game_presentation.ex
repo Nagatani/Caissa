@@ -25,14 +25,16 @@ defmodule CaissaWeb.GamePresentation do
       <% is_nil(@room.game_state) -> %>
         <.notice id="board-waiting">{@room.game_metadata.description}</.notice>
       <% true -> %>
-        {@board.board(%{
-          __changed__: nil,
-          room: @room,
-          game: @room.game_state,
-          player_id: @player_id,
-          can_act?: @can_act?,
-          ui: @ui
-        })}
+        <div class="caissa-board" data-caissa-game={@room.game_metadata.id}>
+          {@board.board(%{
+            __changed__: nil,
+            room: @room,
+            game: @room.game_state,
+            player_id: @player_id,
+            can_act?: @can_act?,
+            ui: @ui
+          })}
+        </div>
     <% end %>
     """
   end
@@ -42,12 +44,7 @@ defmodule CaissaWeb.GamePresentation do
 
   defp notice(assigns) do
     ~H"""
-    <p
-      id={@id}
-      class="w-full rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/60 p-8 text-center text-sm text-slate-600 dark:text-slate-400"
-    >
-      {render_slot(@inner_block)}
-    </p>
+    <p id={@id} class="caissa-notice">{render_slot(@inner_block)}</p>
     """
   end
 
@@ -63,11 +60,15 @@ defmodule CaissaWeb.GamePresentation do
       nil ->
         %{
           symbol: "#{index + 1}",
-          class: "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
+          class: "caissa-neutral",
           label: "Player #{index + 1}"
         }
     end
   end
+
+  @doc "Returns the CSS of the board, or nil."
+  @spec css(module()) :: String.t() | nil
+  def css(game_module), do: optional(game_module, :__css__, nil)
 
   @doc "Translates an error reason from the room or a game into a message."
   @spec error_message(module(), atom() | String.t()) :: String.t()

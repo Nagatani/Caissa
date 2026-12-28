@@ -44,9 +44,6 @@ defmodule Mix.Tasks.Caissa.InstallTest do
       params: {_csrf_token: csrfToken},
       hooks: {...colocatedHooks},
     })
-    """,
-    "assets/css/app.css" => """
-    @source "../../lib/arcade_web";
     """
   }
 
@@ -82,9 +79,9 @@ defmodule Mix.Tasks.Caissa.InstallTest do
 
       {[pattern | _], _} = Code.eval_string(files["config/dev.exs"])
       assert "lib/my_games/chess/board.ex" =~ pattern
+      assert "lib/my_games/chess/board.css" =~ pattern
 
       assert files[".formatter.exs"] =~ "[:caissa, :phoenix]"
-      assert files["assets/css/app.css"] =~ ~s(@source "../../deps/caissa/lib";)
       assert files["assets/js/app.js"] =~ ~s(import * as caissa from "caissa")
       assert files["assets/js/app.js"] =~ "...caissa.params()"
 
@@ -99,7 +96,7 @@ defmodule Mix.Tasks.Caissa.InstallTest do
       assert File.read!("assets/js/app.js") == "// custom\n"
       assert Path.wildcard("**/*") -- ["assets", "assets/js", "assets/js/app.js"] == []
 
-      for _file <- 1..5 do
+      for _file <- 1..4 do
         assert_received {:mix_shell, :info, [message]}
         assert message =~ "please add to"
       end

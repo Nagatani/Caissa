@@ -4,7 +4,7 @@ Caissa に、自分で考えたゲームを追加する手順です。題材は 
 
 > 5×5 のマスのどこかに宝が5つ隠れています。順番に1マスずつ掘り、宝を見つけたら1点で、続けてもう一度掘れます。外れたマスには、周囲8マスにある宝の数が出ます。すべての宝が見つかったら、得点で順位が決まります。
 
-あなたが書くのは **ルール** と **盤面** の2つのファイルだけです。部屋の作成、招待、通信、制限時間の表示、切断と再接続、観戦、ボット、順位表は Caissa が受け持ちます。
+あなたが書くのは **ルール** と **盤面**、盤面の **CSS** の3つのファイルだけです。部屋の作成、招待、通信、制限時間の表示、切断と再接続、観戦、ボット、順位表は Caissa が受け持ちます。
 
 Elixir が初めての場合は、先に [公式の入門（英語）](https://hexdocs.pm/elixir/introduction.html) の「Pattern matching」と「Maps」まで目を通しておくと読みやすくなります。
 
@@ -14,11 +14,11 @@ Elixir が初めての場合は、先に [公式の入門（英語）](https://h
 
 ```bash
 mix archive.install hex phx_new
-mix phx.new arcade --no-ecto --no-mailer
+mix phx.new arcade --no-ecto --no-mailer --no-tailwind
 cd arcade
 ```
 
-`mix.exs` の `deps` の一覧に `{:caissa, github: "Nagatani/Caissa", tag: "v0.1.0"},` の1行を足します。取り込んで、アプリに組み込みます。
+`mix.exs` の `deps` の一覧に `{:caissa, github: "Nagatani/Caissa", tag: "v0.2.0"},` の1行を足します。取り込んで、アプリに組み込みます。
 
 ```bash
 mix deps.get
@@ -41,6 +41,7 @@ mix phx.server
 | --- | --- |
 | `lib/my_games/treasure_hunt/game.ex` | ルール |
 | `lib/my_games/treasure_hunt/board.ex` | 盤面 |
+| `lib/my_games/treasure_hunt/board.css` | 盤面の見た目 |
 | `test/my_games/treasure_hunt_test.exs` | 自動テスト |
 | `config/config.exs` | ゲームの一覧（1行追加される） |
 
@@ -207,10 +208,10 @@ defmodule MyGames.TreasureHunt.Board do
   @impl true
   def seats do
     [
-      {"●", "bg-rose-600 text-white", "赤"},
-      {"▲", "bg-blue-600 text-white", "青"},
-      {"■", "bg-emerald-600 text-white", "緑"},
-      {"◆", "bg-amber-400 text-slate-900", "黄"}
+      {"●", "caissa-red", "赤"},
+      {"▲", "caissa-blue", "青"},
+      {"■", "caissa-green", "緑"},
+      {"◆", "caissa-yellow", "黄"}
     ]
   end
 
@@ -221,12 +222,10 @@ defmodule MyGames.TreasureHunt.Board do
   @impl true
   def board(assigns) do
     ~H"""
-    <div class="w-full max-w-sm space-y-5">
-      <p id="treasure-hunt-remaining" class="text-center text-sm text-slate-600 dark:text-slate-400">
-        残りの宝: {@game.remaining}
-      </p>
+    <div class="layout">
+      <p id="treasure-hunt-remaining" class="remaining">残りの宝: {@game.remaining}</p>
 
-      <div id="treasure-hunt-board" class="grid grid-cols-5 grid-rows-5 gap-2 aspect-square">
+      <div id="treasure-hunt-board" class="board">
         <button
           :for={cell <- 0..24}
           id={"cell-#{cell}"}
@@ -234,31 +233,25 @@ defmodule MyGames.TreasureHunt.Board do
           phx-click={act(%{type: "dig", cell: cell})}
           disabled={!@can_act? or Map.has_key?(@game.dug, cell)}
           aria-label={"#{div(cell, 5) + 1}行#{rem(cell, 5) + 1}列"}
-          class={[
-            "min-h-0 overflow-hidden rounded-lg text-xl font-bold transition-colors",
-            case @game.dug[cell] do
-              nil -> "bg-amber-700 enabled:hover:bg-amber-600 enabled:cursor-pointer"
-              "treasure" -> "bg-amber-300 text-amber-950"
-              _hint -> "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
-            end
-          ]}
+          class={["cell", look(@game.dug[cell])]}
         >
           {if(@game.dug[cell] == "treasure", do: "★", else: @game.dug[cell])}
         </button>
       </div>
 
-      <ul id="treasure-hunt-scores" class="divide-y divide-slate-200 dark:divide-slate-800">
-        <li
-          :for={{player_id, score} <- @game.scores}
-          class="flex justify-between py-2 text-slate-800 dark:text-slate-100"
-        >
-          <span>{player_name(@room, player_id)}</span>
-          <span class="font-bold tabular-nums">{score}</span>
+      <ul id="treasure-hunt-scores" class="scores">
+        <li :for={{player_id, score} <- @game.scores}>
+          {player_name(@room, player_id)} <strong>{score}</strong>
         </li>
       </ul>
     </div>
     """
   end
+
+  # 掘ったマスの見た目を、クラス名で分ける
+  defp look(nil), do: nil
+  defp look("treasure"), do: "treasure"
+  defp look(_number), do: "hint"
 end
 ```
 
@@ -273,7 +266,60 @@ end
 | `set_ui(%{...})` / `@ui` | 「選択中の駒」など、見ている人だけの状態を覚える。`set_ui(%{selected: 3})` は `@ui["selected"]` で読む |
 | `player_name(@room, id)` | プレイヤーの名前 |
 
-見た目は [Tailwind CSS](https://tailwindcss.com/docs) のクラスで指定します。盤面は対局が始まってから表示されるので、`@game` が空の場合を考える必要はありません。
+盤面は対局が始まってから表示されるので、`@game` が空の場合を考える必要はありません。
+
+`board.css` は次の内容に置き換えます。`board.ex` と同じフォルダに置くだけで読み込まれ、**この盤面の中にだけ**効くので、`.cell` のような短い名前を使えます。
+
+```css
+/* lib/my_games/treasure_hunt/board.css */
+.layout {
+  display: grid;
+  gap: 1.25rem;
+  inline-size: min(100%, 24rem);
+}
+
+.remaining {
+  color: var(--caissa-muted);
+  text-align: center;
+}
+
+.board {
+  display: grid;
+  grid-template: repeat(5, 1fr) / repeat(5, 1fr);
+  gap: 0.5rem;
+  aspect-ratio: 1;
+}
+
+.cell {
+  min-block-size: 0;
+  border-radius: 0.5rem;
+  background: #92400e;
+  font-size: 1.25rem;
+  font-weight: 700;
+
+  &:enabled:hover {
+    background: #b45309;
+  }
+
+  &.hint {
+    background: var(--caissa-sunken);
+  }
+
+  &.treasure {
+    background: #fcd34d;
+    color: #451a03;
+  }
+}
+
+.scores li {
+  display: flex;
+  justify-content: space-between;
+  padding-block: 0.5rem;
+  border-block-end: 1px solid var(--caissa-border);
+}
+```
+
+`--caissa-` で始まる変数は、明るい配色と暗い配色の両方に合う色です。[一覧](installation.md#見た目を変える) から選べます。自分で両方の色を決めるときは、`light-dark(#fff, #111)` のように書きます。
 
 保存してサーバーを再起動し、新しい部屋を作って遊んでみてください。ルールを変えたあとは、前の部屋ではなく**新しい部屋**で試します。
 
@@ -349,7 +395,7 @@ end
 | ボタンを押しても「操作を完了できませんでした」と出る | `act/1` の内容と `parse_action/1` の形が合っているか。`error_messages/0` に理由を足すと、文言を変えられる |
 | 「ボットを追加」が出ない | `bot_actions/2` を書いたか |
 | 盤面が表示されない | モジュール名が `ゲーム名.Board` になっているか |
-| 盤面の色や配置が付かない | `mix caissa.install` を実行したか。`assets/css/app.css` に `lib/my_games` の行があるか |
+| 盤面の色や配置が付かない | `board.css` が `board.ex` と同じフォルダにあるか。クラス名と、`{` `}` の数が合っているか |
 
 ## Caissa を更新する
 

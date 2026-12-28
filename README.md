@@ -2,7 +2,7 @@
 
 Phoenix のアプリに、オンライン対戦のボードゲームを追加するライブラリです。あなたが書くのは、ゲームの**ルール**と**盤面**だけです。
 
-部屋の作成と招待、リアルタイムの同期、制限時間、切断と再接続、観戦、ボット、順位、再戦は Caissa が受け持ちます。手番制と同時手番の両方に対応し、データベースは要りません。1つの部屋が Erlang VM の1プロセスとして動くため、ある部屋の問題はほかの部屋に影響しません。
+部屋の作成と招待、リアルタイムの同期、制限時間、切断と再接続、観戦、ボット、順位、再戦は Caissa が受け持ちます。手番制と同時手番の両方に対応し、データベースも、CSS や JavaScript のフレームワークも要りません。見た目は素の CSS だけで書かれ、Caissa 自身が配信します。1つの部屋が Erlang VM の1プロセスとして動くため、ある部屋の問題はほかの部屋に影響しません。
 
 **動いている例**: https://caissa.fly.dev
 
@@ -11,11 +11,11 @@ Phoenix のアプリに、オンライン対戦のボードゲームを追加す
 Elixir 1.17 以上と、Phoenix 1.8 のアプリが必要です。
 
 ```bash
-mix phx.new arcade --no-ecto --no-mailer
+mix phx.new arcade --no-ecto --no-mailer --no-tailwind
 cd arcade
 ```
 
-`mix.exs` の `deps` の一覧に `{:caissa, github: "Nagatani/Caissa", tag: "v0.1.0"},` を足し、組み込みます。
+`mix.exs` の `deps` の一覧に `{:caissa, github: "Nagatani/Caissa", tag: "v0.2.0"},` を足し、組み込みます。
 
 ```bash
 mix deps.get
@@ -67,7 +67,7 @@ mix setup                       # 両方の準備
 mix precommit                   # 両方の書式・警告・テストを確認
 ```
 
-新しい版を出すときは、`mix.exs` の `@version` と、文書にある `tag:` の版を同じ番号に変えて `main` にマージし、そのコミットに `v0.2.0` のようなタグを付けて [リリース](https://github.com/Nagatani/Caissa/releases) を作ります。公開したタグは付け替えません。
+新しい版を出すときは、`mix.exs` の `@version` と、文書にある `tag:` の版を同じ番号に変えて `main` にマージし、そのコミットに `v0.3.0` のようなタグを付けて [リリース](https://github.com/Nagatani/Caissa/releases) を作ります。公開したタグは付け替えません。
 
 ---
 

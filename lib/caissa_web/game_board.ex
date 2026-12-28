@@ -16,6 +16,10 @@ defmodule CaissaWeb.GameBoard do
         end
       end
 
+  Write its CSS in a file next to the board, with the same name: `board.css` for `board.ex`.
+  It is loaded by itself and only applies to the elements of this board, so short class
+  names are fine. `lib/caissa_web/stylesheet.css` lists the colours and classes to build on.
+
   A game without a board can still be played by external clients.
 
   `CaissaWeb.RoomLive` shows everything games have in common: whose turn it is, time
@@ -36,8 +40,11 @@ defmodule CaissaWeb.GameBoard do
   @callback board(assigns :: map()) :: Phoenix.LiveView.Rendered.t()
 
   @doc """
-  Optional symbol, CSS classes and label of each seat, in join order. Use symbols that
+  Optional symbol, CSS class and label of each seat, in join order. Use symbols that
   differ, so players can be told apart without relying on colour alone.
+
+  The class is one of `caissa-red`, `caissa-blue`, `caissa-green`, `caissa-yellow`,
+  `caissa-black` and `caissa-white`, or your own from `board.css`.
   """
   @callback seats() :: [{symbol :: String.t(), class :: String.t(), label :: String.t()}]
 
@@ -53,6 +60,20 @@ defmodule CaissaWeb.GameBoard do
       use CaissaWeb, :html
       import CaissaWeb.GameBoard, only: [act: 1, set_ui: 1, player_name: 2]
       @behaviour CaissaWeb.GameBoard
+
+      # Also noticed when the file is created later
+      @external_resource Path.rootname(__ENV__.file) <> ".css"
+      @caissa_css CaissaWeb.GameBoard.__read_css__(Path.rootname(__ENV__.file) <> ".css")
+      @doc false
+      def __css__, do: @caissa_css
+    end
+  end
+
+  @doc false
+  def __read_css__(path) do
+    case File.read(path) do
+      {:ok, css} -> css
+      {:error, _reason} -> nil
     end
   end
 

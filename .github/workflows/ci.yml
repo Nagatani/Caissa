@@ -90,7 +90,7 @@ jobs:
           # Nor from one without a branch
           git checkout -B ci
           cd "$RUNNER_TEMP"
-          mix phx.new arcade --no-ecto --no-mailer --no-install
+          mix phx.new arcade --no-ecto --no-mailer --no-tailwind --no-install
           cd arcade
           sed -i "s#{:phoenix, #{:caissa, git: \"file://$GITHUB_WORKSPACE\"},\n      {:phoenix, #" mix.exs
           mix deps.get

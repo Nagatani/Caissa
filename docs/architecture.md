@@ -61,6 +61,7 @@ flowchart LR
 | `Caissa.Games` | `lib/caissa/games.ex` | `config :caissa, :games` に書かれたゲームモジュールの一覧・起動時の検査・文字列IDからの安全な解決・人数バリデーション |
 | `Caissa.Games.TicTacToe` | `lib/caissa/games/tic_tac_toe/game.ex` | `Behaviour` のリファレンス実装（3×3 三目並べ） |
 | `CaissaWeb.GameBoard` | `lib/caissa_web/game_board.ex` | ゲームごとの盤面（`<ゲーム>.Board`）の Behaviour と補助関数 |
+| `CaissaWeb.Stylesheet` | `lib/caissa_web/stylesheet.ex` | 共通の CSS（`stylesheet.css`）と各ゲームの `board.css` を配信する。組み込み先の CSS の構成に左右されない |
 | `CaissaWeb.Router` | `lib/caissa_web/router.ex` | 組み込み先のルーターに、画面（`caissa_live`）と API（`caissa_api`）を足すマクロ |
 | `CaissaWeb.Endpoint` | `lib/caissa_web/endpoint.ex` | 組み込み先のエンドポイントに、外部クライアント用の WebSocket を足すマクロ（`caissa_socket`） |
 | `Caissa.Room.Registry` | `lib/caissa/room/registry.ex` | 文字列 `room_id` と `Caissa.Room.Server` の PID を 1対1 で紐づけるユニーク Registry |

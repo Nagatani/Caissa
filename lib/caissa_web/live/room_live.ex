@@ -269,51 +269,34 @@ defmodule CaissaWeb.RoomLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} caissa={@caissa}>
-      <div class="space-y-6">
-        <%!-- Room Top Bar --%>
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 px-5 py-4 shadow-sm">
-          <div class="flex items-center gap-3 flex-wrap">
+    <Layouts.app flash={@flash} caissa={@caissa} game_module={@room.game_module}>
+      <div class="caissa-stack">
+        <div class="caissa-card caissa-room-bar">
+          <div>
             <.link
               navigate={Mount.lobby_path(@caissa)}
               id="back-to-lobby-link"
-              class="inline-flex items-center justify-center size-9 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              class="caissa-button"
               title="ロビーに戻る"
+              aria-label="ロビーに戻る"
             >
-              <.icon name="hero-arrow-left" class="size-4" />
+              <.icon name="arrow-left" />
             </.link>
-            <div>
-              <div class="flex items-center gap-2">
-                <h1 class="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-                  {@room.game_metadata.name}
-                </h1>
-                <span
-                  id="room-id-badge"
-                  class="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
-                >
-                  #{@room_id}
-                </span>
-                <%= if @role_mode == :spectator do %>
-                  <span
-                    id="spectator-badge"
-                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-sky-500/15 text-sky-700 dark:text-sky-300"
-                  >
-                    <.icon name="hero-eye" class="size-3.5" /> 観戦モード
-                  </span>
-                <% end %>
-              </div>
-            </div>
+            <h1>{@room.game_metadata.name}</h1>
+            <span id="room-id-badge" class="caissa-room-id">#{@room_id}</span>
+            <span
+              :if={@role_mode == :spectator}
+              id="spectator-badge"
+              class="caissa-badge"
+              data-tone="info"
+            >
+              <.icon name="eye" /> 観戦モード
+            </span>
           </div>
 
-          <div class="flex items-center gap-2.5">
-            <button
-              id="copy-room-url-btn"
-              type="button"
-              phx-hook=".CopyRoomUrl"
-              class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 transition cursor-pointer"
-            >
-              <.icon name="hero-link" class="size-4" />
-              <span data-copy-label>招待URLをコピー</span>
+          <div>
+            <button id="copy-room-url-btn" type="button" phx-hook=".CopyRoomUrl" class="caissa-button">
+              <.icon name="link" /> <span data-copy-label>招待URLをコピー</span>
             </button>
             <button
               :if={@role_mode == :player}
@@ -321,10 +304,9 @@ defmodule CaissaWeb.RoomLive do
               type="button"
               phx-click="leave_room"
               data-confirm={@room.status == :playing && "対局中に退出すると棄権になります。退出しますか？"}
-              class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
+              class="caissa-button caissa-danger"
             >
-              <.icon name="hero-arrow-right-start-on-rectangle" class="size-4" />
-              <span>退出する</span>
+              <.icon name="arrow-right-start-on-rectangle" /> 退出する
             </button>
           </div>
         </div>
@@ -370,98 +352,36 @@ defmodule CaissaWeb.RoomLive do
             show() {
               const seconds = Math.max(0, Math.ceil((this.endsAt - performance.now()) / 1000))
               this.el.textContent = `残り${seconds}秒`
-              this.el.classList.toggle("text-rose-600", seconds <= 10)
+              this.el.classList.toggle("caissa-urgent", seconds <= 10)
             }
           }
         </script>
 
-        <%!-- Main Arena Grid --%>
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <%!-- Board Section --%>
-          <section class="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-6 sm:p-8 shadow-sm flex flex-col items-center space-y-6">
-            <%!-- Status / Turn Banner --%>
-            <div id="game-status-banner" class="w-full">
+        <div class="caissa-columns">
+          <section class="caissa-card caissa-arena">
+            <div id="game-status-banner" class="caissa-status">
               <%= cond do %>
                 <% @room.status == :waiting -> %>
-                  <div class="flex items-center justify-center gap-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 px-4 py-3 text-sm font-medium text-amber-800 dark:text-amber-200">
-                    <span class="size-2.5 rounded-full bg-amber-500 animate-ping"></span>
-                    <span>
-                      {waiting_message(@room, @player_id)}
-                    </span>
+                  <div class="caissa-banner" data-tone="warning">
+                    <span class="caissa-dot"></span>
+                    <span>{waiting_message(@room, @player_id)}</span>
                   </div>
                   <button
                     :if={@room.can_start and @room.host_id == @player_id}
                     id="start-game-btn"
                     type="button"
                     phx-click="start_game"
-                    class="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-600/25 transition cursor-pointer"
+                    class="caissa-button caissa-primary caissa-wide"
                   >
-                    <.icon name="hero-play-solid" class="size-4" />
-                    <span>{length(@room.players)}人で開始する</span>
+                    <.icon name="play" /> {length(@room.players)}人で開始する
                   </button>
                 <% @room.status == :finished -> %>
-                  <%= case @room.game_result do %>
-                    <% {:winner, winner_id} -> %>
-                      <% winner = player_by_id(@room.players, winner_id) %>
-                      <div class="flex items-center justify-center gap-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 px-4 py-3 text-base font-bold text-emerald-800 dark:text-emerald-200">
-                        <.icon name="hero-trophy-solid" class="size-5 text-amber-500" />
-                        <%= if winner_id == @player_id do %>
-                          <span>あなたの勝利です！</span>
-                        <% else %>
-                          <span>{if(winner, do: winner.name, else: "プレイヤー")} さんの勝利！</span>
-                        <% end %>
-                      </div>
-                    <% :draw -> %>
-                      <div class="flex items-center justify-center gap-2.5 rounded-xl bg-slate-500/15 border border-slate-500/30 px-4 py-3 text-base font-bold text-slate-700 dark:text-slate-200">
-                        <.icon name="hero-scale" class="size-5" />
-                        <span>引き分けです！</span>
-                      </div>
-                    <% {:finished, %{rankings: rankings}} -> %>
-                      <ol
-                        id="game-rankings"
-                        class="rounded-xl bg-emerald-500/10 border border-emerald-500/30 divide-y divide-emerald-500/20 text-sm text-slate-800 dark:text-slate-100"
-                      >
-                        <li
-                          :for={{rank, ids} <- ranked_groups(rankings)}
-                          class={["flex items-baseline gap-3 px-4 py-2.5", rank == 1 && "font-bold"]}
-                        >
-                          <span class="w-8 shrink-0 tabular-nums">{rank}位</span>
-                          <span class="min-w-0 break-words">
-                            {Enum.map_join(ids, "、", &player_name(@room, &1))}
-                          </span>
-                          <span
-                            :if={@player_id in ids}
-                            class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-600 text-white"
-                          >
-                            あなた
-                          </span>
-                        </li>
-                      </ol>
-                    <% _ -> %>
-                      <div
-                        id="game-aborted"
-                        class="flex items-center justify-center gap-2.5 rounded-xl bg-slate-500/15 border border-slate-500/30 px-4 py-3 text-base font-bold text-slate-700 dark:text-slate-200"
-                      >
-                        <.icon name="hero-no-symbol" class="size-5" />
-                        <span>対局は中断されました</span>
-                      </div>
-                  <% end %>
+                  <.result room={@room} player_id={@player_id} />
                 <% true -> %>
                   <% mine? = my_turn?(@room, @player_id) %>
-                  <div class={[
-                    "flex items-center justify-center gap-2.5 rounded-xl border px-4 py-3 text-sm",
-                    if(mine?,
-                      do:
-                        "bg-indigo-500/15 border-indigo-500/30 font-bold text-indigo-800 dark:text-indigo-200",
-                      else:
-                        "bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 font-medium text-slate-700 dark:text-slate-300"
-                    )
-                  ]}>
-                    <span
-                      :if={mine?}
-                      class="size-2.5 rounded-full bg-indigo-500 animate-pulse motion-reduce:animate-none"
-                    ></span>
-                    <.icon :if={!mine?} name="hero-clock" class="size-4 text-slate-400" />
+                  <div class="caissa-banner" data-tone={mine? && "accent"}>
+                    <span :if={mine?} class="caissa-dot"></span>
+                    <.icon :if={!mine?} name="clock" />
                     <span id="turn-message">{turn_message(@room, @player_id)}</span>
                     <span
                       :for={{name, expires_at} <- @room.timers}
@@ -470,13 +390,11 @@ defmodule CaissaWeb.RoomLive do
                       phx-update="ignore"
                       data-expires-at={DateTime.to_iso8601(expires_at)}
                       data-remaining-ms={remaining_ms(expires_at)}
-                      class="tabular-nums font-semibold"
                     ></span>
                   </div>
               <% end %>
             </div>
 
-            <%!-- Game Board Component --%>
             <GamePresentation.board
               room={@room}
               player_id={@player_id}
@@ -484,120 +402,33 @@ defmodule CaissaWeb.RoomLive do
               ui={@ui}
             />
 
-            <%!-- Rematch / Reset Action --%>
-            <%= if @room.status == :finished and @role_mode == :player do %>
-              <div class="pt-2">
-                <button
-                  id="reset-room-btn"
-                  type="button"
-                  phx-click="reset_game"
-                  class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] px-6 py-3 text-sm font-semibold text-white shadow-sm shadow-indigo-600/30 transition cursor-pointer"
-                >
-                  <.icon name="hero-arrow-path" class="size-4" />
-                  <span>もう一度対戦する（リセット）</span>
-                </button>
-              </div>
-            <% end %>
+            <button
+              :if={@room.status == :finished and @role_mode == :player}
+              id="reset-room-btn"
+              type="button"
+              phx-click="reset_game"
+              class="caissa-button caissa-primary caissa-wide"
+            >
+              <.icon name="arrow-path" /> もう一度対戦する（リセット）
+            </button>
           </section>
 
-          <%!-- Sidebar: Players & Room Info --%>
-          <aside class="lg:col-span-5 space-y-5">
-            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-6 shadow-sm space-y-4">
-              <div class="flex items-center justify-between">
-                <h2 class="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                  <.icon name="hero-users" class="size-5 text-indigo-500" />
-                  <span>参加プレイヤー</span>
-                </h2>
-                <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  {length(@room.players)} / {seat_count(@room)}
-                </span>
+          <aside class="caissa-stack">
+            <section class="caissa-card">
+              <div class="caissa-card-title" data-tone="accent">
+                <.icon name="users" />
+                <h2>参加プレイヤー</h2>
+                <small>{length(@room.players)} / {seat_count(@room)}</small>
               </div>
 
-              <div id="players-list" class="space-y-3">
-                <%= for idx <- 0..(seat_count(@room) - 1) do %>
-                  <% player = Enum.at(@room.players, idx) %>
-                  <% is_me = player != nil and player.id == @player_id %>
-                  <% is_turn = player != nil and my_turn?(@room, player.id) %>
-
-                  <div
-                    id={"player-slot-#{idx + 1}"}
-                    class={[
-                      "flex items-center justify-between gap-3 rounded-xl border p-3.5 transition",
-                      if(is_turn,
-                        do: "border-indigo-500/70 bg-indigo-50/60 dark:bg-indigo-950/30 shadow-sm",
-                        else:
-                          "border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50"
-                      )
-                    ]}
-                  >
-                    <% seat = GamePresentation.seat(@room.game_module, idx) %>
-                    <div class="flex items-center gap-3 min-w-0">
-                      <div class={[
-                        "size-10 rounded-xl flex items-center justify-center text-xl font-black shrink-0",
-                        seat.class
-                      ]}>
-                        {seat.symbol}
-                      </div>
-                      <div class="min-w-0">
-                        <%= if player do %>
-                          <div class="flex items-center gap-1.5">
-                            <span class="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                              {player.name}
-                            </span>
-                            <%= if is_me do %>
-                              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-600 text-white">
-                                あなた
-                              </span>
-                            <% end %>
-                            <span
-                              :if={player.bot?}
-                              class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
-                            >
-                              ボット
-                            </span>
-                            <span
-                              :if={player.presence != :connected}
-                              id={"player-presence-#{idx + 1}"}
-                              class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                            >
-                              {presence_label(player.presence)}
-                            </span>
-                          </div>
-                          <div class="text-xs text-slate-500 dark:text-slate-400">
-                            {seat.label}
-                          </div>
-                        <% else %>
-                          <div class="text-sm font-medium text-slate-400 italic">
-                            参加待ち…
-                          </div>
-                          <div class="text-xs text-slate-400">
-                            {seat.label}
-                          </div>
-                        <% end %>
-                      </div>
-                    </div>
-
-                    <%= if is_turn do %>
-                      <span class="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold bg-indigo-600 text-white">
-                        手番
-                      </span>
-                    <% end %>
-                    <button
-                      :if={
-                        player && player.bot? && player.presence != :left &&
-                          can_change_bots?(@room, @player_id)
-                      }
-                      id={"remove-bot-#{idx + 1}"}
-                      type="button"
-                      phx-click="remove_bot"
-                      phx-value-bot-id={player.id}
-                      aria-label={"#{player.name} を外す"}
-                      class="shrink-0 rounded-lg p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-500/10 dark:text-slate-400 dark:hover:text-rose-400 transition-colors cursor-pointer"
-                    >
-                      <.icon name="hero-x-mark" class="size-4" />
-                    </button>
-                  </div>
-                <% end %>
+              <div id="players-list" class="caissa-players">
+                <.seat
+                  :for={index <- 0..(seat_count(@room) - 1)}
+                  room={@room}
+                  index={index}
+                  player={Enum.at(@room.players, index)}
+                  viewer_id={@player_id}
+                />
               </div>
 
               <button
@@ -605,40 +436,129 @@ defmodule CaissaWeb.RoomLive do
                 id="add-bot-btn"
                 type="button"
                 phx-click="add_bot"
-                class="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:border-indigo-500 hover:text-indigo-700 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+                class="caissa-button caissa-wide"
               >
-                <.icon name="hero-plus" class="size-4" />
-                <span>ボットを追加</span>
+                <.icon name="plus" /> ボットを追加
               </button>
-            </div>
+            </section>
 
-            <%!-- Engine Info Card --%>
-            <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 p-5 shadow-sm space-y-2.5 text-xs text-slate-600 dark:text-slate-400">
-              <div class="font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                <.icon name="hero-cpu-chip" class="size-4 text-emerald-500" />
-                <span>ルームプロセス情報</span>
-              </div>
-              <div class="flex justify-between">
-                <span>ルールモジュール</span>
-                <span class="font-mono text-slate-800 dark:text-slate-200">
-                  {inspect(@room.game_module)}
-                </span>
-              </div>
-              <div class="flex justify-between">
-                <span>PubSub トピック</span>
-                <span class="font-mono text-slate-800 dark:text-slate-200">
-                  {Caissa.Room.Server.room_topic(@room_id)}
-                </span>
-              </div>
-              <div class="flex justify-between">
-                <span>自動解放タイムアウト</span>
-                <span>30分（無操作時）</span>
-              </div>
-            </div>
+            <section class="caissa-card caissa-facts">
+              <h2><.icon name="cpu-chip" /> ルームプロセス情報</h2>
+              <dl>
+                <div>
+                  <dt>ルールモジュール</dt>
+                  <dd><code>{inspect(@room.game_module)}</code></dd>
+                </div>
+                <div>
+                  <dt>PubSub トピック</dt>
+                  <dd><code>{Caissa.Room.Server.room_topic(@room_id)}</code></dd>
+                </div>
+                <div>
+                  <dt>自動解放タイムアウト</dt>
+                  <dd>30分（無操作時）</dd>
+                </div>
+              </dl>
+            </section>
           </aside>
         </div>
       </div>
     </Layouts.app>
+    """
+  end
+
+  attr :room, :map, required: true
+  attr :player_id, :string, required: true
+
+  defp result(%{room: %{game_result: {:winner, _winner_id}}} = assigns) do
+    ~H"""
+    <% {:winner, winner_id} = @room.game_result %>
+    <div class="caissa-banner caissa-result" data-tone="success">
+      <.icon name="trophy" />
+      <%= if winner_id == @player_id do %>
+        あなたの勝利です！
+      <% else %>
+        {player_name(@room, winner_id)} さんの勝利！
+      <% end %>
+    </div>
+    """
+  end
+
+  defp result(%{room: %{game_result: :draw}} = assigns) do
+    ~H"""
+    <div class="caissa-banner caissa-result"><.icon name="scale" /> 引き分けです！</div>
+    """
+  end
+
+  defp result(%{room: %{game_result: {:finished, %{rankings: _rankings}}}} = assigns) do
+    ~H"""
+    <% {:finished, %{rankings: rankings}} = @room.game_result %>
+    <ol id="game-rankings" class="caissa-rankings" data-tone="success">
+      <li :for={{rank, ids} <- ranked_groups(rankings)} class={rank == 1 && "caissa-first"}>
+        <span>{rank}位</span>
+        <span>{Enum.map_join(ids, "、", &player_name(@room, &1))}</span>
+        <span :if={@player_id in ids} class="caissa-tag caissa-solid">あなた</span>
+      </li>
+    </ol>
+    """
+  end
+
+  defp result(assigns) do
+    ~H"""
+    <div id="game-aborted" class="caissa-banner caissa-result">
+      <.icon name="no-symbol" /> 対局は中断されました
+    </div>
+    """
+  end
+
+  attr :room, :map, required: true
+  attr :index, :integer, required: true
+  attr :player, :map, required: true, doc: "nil while the seat is empty"
+  attr :viewer_id, :string, required: true
+
+  defp seat(assigns) do
+    assigns =
+      assign(assigns,
+        seat: GamePresentation.seat(assigns.room.game_module, assigns.index),
+        turn?: assigns.player != nil and my_turn?(assigns.room, assigns.player.id)
+      )
+
+    ~H"""
+    <div id={"player-slot-#{@index + 1}"} class={@turn? && "caissa-active"}>
+      <span class="caissa-seat" data-caissa-game={@room.game_metadata.id}>
+        <span class={@seat.class}>{@seat.symbol}</span>
+      </span>
+      <div class="caissa-player">
+        <p :if={@player}>
+          <strong>{@player.name}</strong>
+          <span :if={@player.id == @viewer_id} class="caissa-tag caissa-solid">あなた</span>
+          <span :if={@player.bot?} class="caissa-tag">ボット</span>
+          <span
+            :if={@player.presence != :connected}
+            id={"player-presence-#{@index + 1}"}
+            class="caissa-tag"
+            data-tone="warning"
+          >
+            {presence_label(@player.presence)}
+          </span>
+        </p>
+        <p :if={!@player}><em>参加待ち…</em></p>
+        <small>{@seat.label}</small>
+      </div>
+      <span :if={@turn?} class="caissa-tag caissa-solid">手番</span>
+      <button
+        :if={
+          @player && @player.bot? && @player.presence != :left && can_change_bots?(@room, @viewer_id)
+        }
+        id={"remove-bot-#{@index + 1}"}
+        type="button"
+        phx-click="remove_bot"
+        phx-value-bot-id={@player.id}
+        aria-label={"#{@player.name} を外す"}
+        class="caissa-icon-button"
+      >
+        <.icon name="x-mark" />
+      </button>
+    </div>
     """
   end
 end

@@ -10,6 +10,7 @@ defmodule Mix.Tasks.Caissa.Gen.Game do
 
     * `lib/my_games/treasure_hunt/game.ex` - the rules
     * `lib/my_games/treasure_hunt/board.ex` - the board shown in the browser
+    * `lib/my_games/treasure_hunt/board.css` - the styles of the board
     * `test/my_games/treasure_hunt_test.exs` - a test playing random matches
 
   and adds `MyGames.TreasureHunt` to the games in `config/config.exs`. The example is turn-based with a
@@ -49,6 +50,7 @@ defmodule Mix.Tasks.Caissa.Gen.Game do
 
     create("lib/my_games/#{id}/game.ex", game_template(), bindings)
     create("lib/my_games/#{id}/board.ex", board_template(), bindings)
+    Mix.Generator.create_file("lib/my_games/#{id}/board.css", board_css())
     create("test/my_games/#{id}_test.exs", test_template(), bindings)
     register("MyGames.#{name}")
 
@@ -59,7 +61,7 @@ defmodule Mix.Tasks.Caissa.Gen.Game do
         mix phx.server
 
     Then change the rules in lib/my_games/#{id}/game.ex and the board in
-    lib/my_games/#{id}/board.ex. See docs/tutorial.md for a walkthrough.
+    lib/my_games/#{id}/board.ex and board.css. See docs/tutorial.md for a walkthrough.
     """)
   end
 
@@ -230,25 +232,21 @@ defmodule Mix.Tasks.Caissa.Gen.Game do
       @impl true
       def board(assigns) do
         ~H"""
-        <div id="<%= String.replace(id, "_", "-") %>-board" class="w-full max-w-sm space-y-6">
-          <ul class="divide-y divide-slate-200 dark:divide-slate-800">
-            <li
-              :for={{player_id, score} <- @game.scores}
-              class="flex justify-between py-2 text-slate-800 dark:text-slate-100"
-            >
-              <span>{player_name(@room, player_id)}</span>
-              <span class="font-bold tabular-nums">{score}</span>
+        <div id="<%= String.replace(id, "_", "-") %>-board" class="layout">
+          <ul class="scores">
+            <li :for={{player_id, score} <- @game.scores}>
+              {player_name(@room, player_id)} <strong>{score}</strong>
             </li>
           </ul>
 
-          <div class="flex justify-center gap-3">
+          <div class="choices">
             <button
               :for={points <- 1..3}
               id={"add-#{points}"}
               type="button"
               phx-click={act(%{type: "add", points: points})}
               disabled={!@can_act?}
-              class="size-14 rounded-xl bg-indigo-600 text-lg font-bold text-white transition-colors hover:bg-indigo-500 disabled:bg-slate-300 dark:disabled:bg-slate-700"
+              class="caissa-button caissa-primary"
             >
               +{points}
             </button>
@@ -258,6 +256,36 @@ defmodule Mix.Tasks.Caissa.Gen.Game do
       end
     end
     '''
+  end
+
+  defp board_css do
+    """
+    /* Only applies to this board. The colours follow the light and dark theme */
+    .layout {
+      display: grid;
+      gap: 1.5rem;
+      inline-size: min(100%, 24rem);
+    }
+
+    .scores li {
+      display: flex;
+      justify-content: space-between;
+      padding-block: 0.5rem;
+      border-block-end: 1px solid var(--caissa-border);
+    }
+
+    .choices {
+      display: flex;
+      justify-content: center;
+      gap: 0.75rem;
+
+      & button {
+        inline-size: 3.5rem;
+        aspect-ratio: 1;
+        font-size: 1.125rem;
+      }
+    }
+    """
   end
 
   defp test_template do

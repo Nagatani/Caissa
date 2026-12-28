@@ -1,0 +1,133 @@
+.layout {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  inline-size: 100%;
+}
+
+.end-reason {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.promotion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid color-mix(in srgb, #615fff 40%, transparent);
+  border-radius: var(--caissa-radius);
+  background: color-mix(in srgb, #615fff 12%, transparent);
+  font-size: 0.875rem;
+  font-weight: 600;
+
+  & button {
+    inline-size: 2.75rem;
+    aspect-ratio: 1;
+    border: 1px solid #cbd5e1;
+    border-radius: calc(var(--caissa-radius) * 0.67);
+    background: #fff;
+    color: #0f172a;
+    font-size: 1.875rem;
+    line-height: 1;
+
+    &:hover {
+      border-color: #615fff;
+      background: #e0e7ff;
+    }
+  }
+}
+
+.board {
+  container-type: inline-size;
+  display: grid;
+  grid-template: repeat(8, 1fr) / repeat(8, 1fr);
+  inline-size: min(100%, 460px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 2px solid var(--caissa-border-strong);
+  border-radius: var(--caissa-radius);
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.15);
+}
+
+.square {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-block-size: 0;
+  background: light-dark(#b7afa9, #1d293d);
+
+  &.light {
+    background: light-dark(#f5f5f4, #314158);
+  }
+
+  &.last {
+    background: light-dark(#ffd230, #7c4210);
+
+    &.light {
+      background: light-dark(#fee685, #9a5a14);
+    }
+  }
+
+  &.selected {
+    background: light-dark(#8f9dff, #4a3ae0);
+  }
+
+  &.checked {
+    background: light-dark(#ff6d88, #c0123c);
+  }
+
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+}
+
+.piece {
+  font-size: 8.5cqi;
+  line-height: 1;
+
+  &.white {
+    color: #fff;
+    text-shadow: 0 1px 2px rgb(15 23 42 / 0.85);
+  }
+
+  &.black {
+    color: #020618;
+    text-shadow: 0 1px 1px rgb(255 255 255 / 0.45);
+  }
+}
+
+/* Where the selected piece can go */
+.target::after {
+  content: "";
+  position: absolute;
+  inline-size: 0.75rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: light-dark(rgb(79 57 246 / 0.6), rgb(163 179 255 / 0.7));
+}
+
+.target:has(.piece)::after {
+  inset: 0.25rem;
+  inline-size: auto;
+  border: 3px solid light-dark(rgb(79 57 246 / 0.8), rgb(163 179 255 / 0.8));
+  background: none;
+}
+
+.captured {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  inline-size: min(100%, 460px);
+  color: var(--caissa-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+
+  & span {
+    font-size: 1rem;
+    line-height: 1;
+  }
+}

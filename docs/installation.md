@@ -2,22 +2,23 @@
 
 Caissa は、Phoenix のアプリに組み込むライブラリです。初めての場合は [はじめてのゲーム作り](tutorial.md) を読んでください。ここでは、組み込みで変わる箇所と、設定の一覧を説明します。
 
-- 必要なもの: Elixir 1.17 以上、Phoenix 1.8、Tailwind CSS 4（`mix phx.new` の標準構成）
+- 必要なもの: Elixir 1.17 以上、Phoenix 1.8、esbuild（`mix phx.new` の標準構成）
+- Tailwind CSS などの CSS の道具は不要です。使っているアプリにも、そのまま組み込めます
+- 対応するブラウザ: Chrome / Edge 123、Safari（iOS を含む）17.5、Firefox 121 以降（CSS の入れ子、`light-dark()`、`:has()` を使います）
 - データベースは不要です。部屋はメモリ上にあり、サーバーを止めると消えます
 
 ## `mix caissa.install` が行うこと
 
-`mix.exs` に `{:caissa, github: "Nagatani/Caissa", tag: "v0.1.0"}` を足して `mix deps.get` を実行したあと、`mix caissa.install` を実行します。ロビーの場所は `--path /play` のように変えられます（既定は `/games`）。
+`mix.exs` に `{:caissa, github: "Nagatani/Caissa", tag: "v0.2.0"}` を足して `mix deps.get` を実行したあと、`mix caissa.install` を実行します。ロビーの場所は `--path /play` のように変えられます（既定は `/games`）。
 
 `tag:` は使う版です。[リリースの一覧](https://github.com/Nagatani/Caissa/releases) から選びます。公開前の最新の変更を試すときは、代わりに `branch: "main"` と書きます。
 
-変更するのは次の6か所です。形が違っていて編集できないファイルは触らずに、足す内容を表示します。手作業で組み込む場合も、同じ変更をしてください。
+変更するのは次の5か所です。形が違っていて編集できないファイルは触らずに、足す内容を表示します。手作業で組み込む場合も、同じ変更をしてください。
 
 | ファイル | 変更 |
 | --- | --- |
 | `lib/<アプリ>_web/router.ex` | `import CaissaWeb.Router` と、`:browser` を通した `caissa_live "/games"` |
 | `assets/js/app.js` | `import * as caissa from "caissa"` と、`LiveSocket` の `params: () => ({_csrf_token: csrfToken, ...caissa.params()})`、`hooks: {...colocatedHooks, ...caissa.hooks}` |
-| `assets/css/app.css` | `@source "../../deps/caissa/lib";` と `@source "../../lib/my_games";` |
 | `config/config.exs` | ゲームの一覧 `config :caissa, :games, [...]` |
 | `.formatter.exs` | `import_deps` に `:caissa` |
 | `config/runtime.exs` または `config/dev.exs` | 盤面を保存したときに、ブラウザを更新する設定 |
@@ -37,6 +38,32 @@ caissa_live "/games",
 | `:layout` | Caissa の見出しの代わりに使う、自分のアプリのレイアウト。`@inner_content` と `@flash` を受け取る |
 | `:on_mount` | ログインの確認など、ページを開くときに実行する処理 |
 | `:as` | `live_session` の名前。2か所以上に組み込むときに指定する |
+
+## 見た目を変える
+
+Caissa の CSS は、`caissa_live` のパスの下（`/games/caissa-css/`）から配信されます。アプリの CSS には何も足す必要がありません。
+
+色や角丸は CSS の変数になっています。アプリの CSS で `.caissa` に書くと、ロビー、部屋、同梱のゲームにまとめて反映されます。
+
+```css
+.caissa {
+  --caissa-accent: #0f766e;
+  --caissa-accent-text: light-dark(#0f766e, #5eead4);
+  --caissa-radius: 0.25rem;
+}
+```
+
+| 変数 | 内容 |
+| --- | --- |
+| `--caissa-bg` / `--caissa-surface` / `--caissa-sunken` | ページ、カード、くぼんだ部分の背景 |
+| `--caissa-border` / `--caissa-border-strong` | 枠線 |
+| `--caissa-text` / `--caissa-muted` | 文字、控えめな文字 |
+| `--caissa-accent` / `--caissa-on-accent` / `--caissa-accent-text` | 強調の背景、その上の文字、強調の文字 |
+| `--caissa-success-text` / `--caissa-danger-text` | 成功、危険の文字 |
+| `--caissa-red` / `-blue` / `-green` / `-yellow` | 席の色 |
+| `--caissa-font` / `--caissa-radius` / `--caissa-shadow` | 書体、角丸、影 |
+
+`light-dark(明るいとき, 暗いとき)` の1つの式で、両方の配色を指定できます。配色はブラウザの設定に従い、`<html data-theme="light">` か `"dark"` があればそちらを優先します。
 
 ## 外部のクライアントから使う
 

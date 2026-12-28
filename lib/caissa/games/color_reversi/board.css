@@ -1,0 +1,115 @@
+.layout {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  inline-size: 100%;
+}
+
+.scores {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+
+  & li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--caissa-border);
+    border-radius: calc(var(--caissa-radius) * 0.67);
+
+    &.turn {
+      border-color: var(--caissa-accent-text);
+      background: color-mix(in srgb, #615fff 10%, transparent);
+    }
+
+    &.gone {
+      opacity: 0.6;
+    }
+  }
+
+  & .name {
+    max-inline-size: 6rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  & strong {
+    font-variant-numeric: tabular-nums;
+  }
+
+  & .piece {
+    inline-size: 1.25rem;
+    border-radius: 0.25rem;
+    font-size: 0.75rem;
+  }
+}
+
+.skipped {
+  color: light-dark(#973c00, #fee685);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.board {
+  container-type: inline-size;
+  display: grid;
+  grid-template: repeat(8, 1fr) / repeat(8, 1fr);
+  gap: 0.25rem;
+  inline-size: min(100%, 460px);
+  aspect-ratio: 1;
+  padding: 0.5rem;
+  border: 1px solid light-dark(#b0bccb, #334155);
+  border-radius: calc(var(--caissa-radius) * 1.33);
+  background: light-dark(#cad5e2, #020618);
+}
+
+.cell {
+  display: grid;
+  place-items: center;
+  min-block-size: 0;
+  border-radius: calc(var(--caissa-radius) * 0.5);
+  background: light-dark(#f8fafc, #1d293d);
+
+  &:enabled:hover {
+    background: light-dark(#e0e7ff, #312c85);
+
+    & .hint {
+      scale: 1.25;
+    }
+  }
+}
+
+.piece {
+  display: grid;
+  place-items: center;
+  inline-size: 82%;
+  aspect-ratio: 1;
+  border-radius: calc(var(--caissa-radius) * 0.5);
+  font-size: 4cqi;
+  line-height: 1;
+
+  &.flipped {
+    outline: 1px solid light-dark(rgb(15 23 42 / 0.5), rgb(255 255 255 / 0.6));
+  }
+
+  &.last {
+    outline: 2px solid light-dark(#0f172a, #fff);
+    outline-offset: 1px;
+  }
+
+  &.blocked {
+    background: light-dark(#90a1b9, #45556c);
+  }
+}
+
+.hint {
+  inline-size: 0.625rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgb(97 95 255 / 0.6);
+  transition: scale 0.15s;
+}

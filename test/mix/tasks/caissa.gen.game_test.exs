@@ -21,12 +21,13 @@ defmodule Mix.Tasks.Caissa.Gen.GameTest do
     File.cd!(tmp_dir, fn ->
       Game.run([id, "--players", players])
       assert File.exists?("test/my_games/#{id}_test.exs")
+      assert File.exists?("lib/my_games/#{id}/board.css")
 
       [module, _board] =
         for file <- ["game", "board"] do
           source = File.read!("lib/my_games/#{id}/#{file}.ex")
           assert source == IO.iodata_to_binary([Code.format_string!(source), "\n"])
-          [{module, _binary}] = Code.compile_string(source)
+          [{module, _binary}] = Code.compile_string(source, "lib/my_games/#{id}/#{file}.ex")
           module
         end
 
@@ -44,6 +45,7 @@ defmodule Mix.Tasks.Caissa.Gen.GameTest do
 
   test "the generated game can be played in the browser", %{conn: conn, tmp_dir: tmp_dir} do
     {id, module} = generate(tmp_dir, "2")
+    assert Module.concat(module, Board).__css__() =~ ".scores"
     {:ok, room_id} = Manager.create_room(game_module: module)
     on_exit(fn -> Manager.close_room(room_id) end)
 
